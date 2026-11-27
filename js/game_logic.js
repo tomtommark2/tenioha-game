@@ -46,6 +46,7 @@ var gameState = window.gameState || {
     masteryThreshold: 80,
     reviewWindowSize: 5,
     reviewTiming: 'standard',
+    relearningMinutes: 5,
     srsBootstrapped: false,
     srsSchemaVersion: 0,
     activeReviewLevels: ['junior', 'basic', 'daily', 'exam1', 'selection1400', 'selection1900', 'sys_2000'],
@@ -1561,14 +1562,22 @@ function getReviewTimingMultiplier() {
     return { short: 0.5, standard: 1, long: 2 }[getReviewTiming()];
 }
 
+function getRelearningMinutes(value = gameState.relearningMinutes) {
+    return [5, 15, 30].includes(value) ? value : 5;
+}
+
 function renderReviewTiming(message = '') {
     const host = document.getElementById('reviewTimingSettings');
     if (!host) return;
     const timing = getReviewTiming();
     const label = { short: '短め', standard: '標準', long: '長め' }[timing];
-    document.getElementById('reviewTimingLabel').textContent = label;
+    const minutes = getRelearningMinutes();
+    document.getElementById('reviewTimingLabel').textContent = `${label}・${minutes}分`;
     host.querySelectorAll('[data-review-timing]').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.reviewTiming === timing));
+    });
+    host.querySelectorAll('[data-relearning-minutes]').forEach(button => {
+        button.setAttribute('aria-pressed', String(Number(button.dataset.relearningMinutes) === minutes));
     });
     const format = days => days < 1 ? `${days * 24}時間` : `${days}日`;
     const intervals = REVIEW_INTERVAL_DAYS.map(days => format(days * getReviewTimingMultiplier()));
@@ -1577,18 +1586,20 @@ function renderReviewTiming(message = '') {
     document.getElementById('reviewTimingStatus').textContent = message;
 }
 
-window.selectReviewTiming = function (value) {
-    const previous = getReviewTiming();
-    const next = getReviewTiming(value);
+function saveReviewTimingSetting(setting, next) {
+    const previous = gameState[setting];
     if (next === previous) return;
-    gameState.reviewTiming = next;
+    gameState[setting] = next;
     if (!saveGame()) {
-        gameState.reviewTiming = previous;
+        gameState[setting] = previous;
         renderReviewTiming('保存できなかったため、変更前の設定に戻しました。');
         return;
     }
     renderReviewTiming('保存しました。予定済みの復習日時は変わりません。');
-};
+}
+
+window.selectReviewTiming = value => saveReviewTimingSetting('reviewTiming', getReviewTiming(value));
+window.selectRelearningMinutes = value => saveReviewTimingSetting('relearningMinutes', getRelearningMinutes(value));
 
 window.openReviewTimingSettings = function () {
     window.selectStudySettingsTab('review', false);
@@ -1745,7 +1756,7 @@ function updateSrsForWord(key, isCorrect, currentState = null) {
         // Quick relearn loop after fail
         s.reviewStep = Math.max(0, (s.reviewStep || 0) - 1);
         s.stability = Math.max(0.4, (s.stability || 1) * 0.6);
-        s.dueAt = now + 5 * 60 * 1000;
+        s.dueAt = now + getRelearningMinutes() * 60 * 1000;
         s.scheduledIntervalDays = 1;
         s.isRelearning = true;
     }
@@ -1917,7 +1928,7 @@ function getRecentReviewState(key, threshold) {
     const size = getReviewWindowSize();
     const answers = getRecentAnswers(entry).slice(-size);
     if (answers.length === 0) return gameState.wordStates[key] || 'unlearned';
-    // A mistake always starts the existing five-minute relearning loop.
+    // A mistake stays weak until answered correctly.
     if (entry.isRelearning) return 'weak';
     const correct = answers.filter(Boolean).length;
     if (correct * 100 >= getMasteryThreshold(threshold) * answers.length) return 'perfect';
@@ -3132,6 +3143,7 @@ function buildLocalSaveData() {
         masteryThreshold: getMasteryThreshold(),
         reviewWindowSize: getReviewWindowSize(),
         reviewTiming: getReviewTiming(),
+        relearningMinutes: getRelearningMinutes(),
         srsBootstrapped: gameState.srsBootstrapped,
         srsSchemaVersion: gameState.srsSchemaVersion,
         activeReviewLevels: gameState.activeReviewLevels,
@@ -3177,6 +3189,7 @@ function loadGame() {
         gameState = { ...gameState, ...data };
         gameState.reviewWindowSize = getReviewWindowSize(data.reviewWindowSize ?? 5);
         gameState.reviewTiming = getReviewTiming(data.reviewTiming ?? 'standard');
+        gameState.relearningMinutes = getRelearningMinutes(data.relearningMinutes ?? 5);
         gameState.masteryThreshold = getMasteryThreshold(data.masteryThreshold ?? 80);
 
         // Backfill firstPlayedAt if missing
@@ -3547,40 +3560,33 @@ function createShuffledDeck(words) {
 }
 
 function getWordFromDeck(category, sourceWords) {
-    // Ensure deck structure exists
     if (!gameState.decks) gameState.decks = {};
-    if (!gameState.decks[category]) gameState.decks[category] = [];
-    gameState.decks[category] = gameState.decks[category].filter(word =>
+    const wordKey = word => getWordKeySafe(word, word.__sourceLevel || gameState.currentLevel);
+    let deck = (gameState.decks[category] || []).filter(word =>
         window.WordIllustrations.canUseWord(word, gameState.currentLevel, vocabularyDatabase));
 
-    const deck = gameState.decks[category];
-
-    // Refill if empty
-    if (deck.length === 0) {
-        if (sourceWords.length === 0) return null;
-        console.log(`[Deck] Refilling deck for ${category} (${sourceWords.length} words)`);
-
-        const newDeck = createShuffledDeck(sourceWords);
-
-        // Continuity Check: Prevent immediate repeat after refill
-        // If the new first card is the same as the LAST shown word
-        if (gameState.lastShownWordKey && newDeck.length > 1) {
-            const firstWordKey = getWordKey(newDeck[0], gameState.currentLevel);
-            if (firstWordKey === gameState.lastShownWordKey) {
-                console.log(`[Deck] Prevented immediate repeat for ${firstWordKey}. Swapping top card.`);
-                // Swap first and last
-                [newDeck[0], newDeck[newDeck.length - 1]] = [newDeck[newDeck.length - 1], newDeck[0]];
-            }
+    if (deck.length && (category === 'weak' || category === 'learned')) {
+        // The category and the due-first pool may have changed since the last draw.
+        const eligible = new Set(sourceWords);
+        deck = deck.filter(word => eligible.has(word));
+        if (deck.length === 1 && eligible.size > 1 && wordKey(deck[0]) === gameState.lastShownWordKey) {
+            deck = [];
         }
-
-        gameState.decks[category] = newDeck;
     }
 
-    // Pop the next word
-    return gameState.decks[category].pop();
+    if (deck.length === 0) {
+        deck = createShuffledDeck(sourceWords);
+    }
+    const next = deck.length - 1; // pop() draws from this end.
+    if (next > 0 && wordKey(deck[next]) === gameState.lastShownWordKey) {
+        const other = deck.findIndex(word => wordKey(word) !== gameState.lastShownWordKey);
+        if (other >= 0) [deck[next], deck[other]] = [deck[other], deck[next]];
+    }
+    gameState.decks[category] = deck;
+    return deck.pop() || null;
 }
 
-function showNextWord(reviewSnapshot = null) {
+function showNextWord(reviewSnapshot = null, afterAnswer = false) {
     window.WordIllustrations?.clear();
     if (!learningSessionStarted) {
         showLearningStartPrompt();
@@ -3601,6 +3607,7 @@ function showNextWord(reviewSnapshot = null) {
     }
 
     let words;
+    let offerPracticeAgain = false;
     let shouldShowReview = false;
     let reviewType = null;
     let selectedCategory = null; // 'unlearned', 'learned', 'weak'
@@ -3613,7 +3620,9 @@ function showNextWord(reviewSnapshot = null) {
         if (mode === 'weak' || mode === 'learned') {
             const pool = getDueFilteredPool(mode, getWordsByMode(mode));
             const word = getWordFromDeck(mode, pool);
-            if (word) {
+            const key = word && getWordKeySafe(word, word.__sourceLevel || gameState.currentLevel);
+            offerPracticeAgain = !!word && afterAnswer && key === gameState.lastShownWordKey && !gameState.srsData[key]?.isRelearning;
+            if (word && !offerPracticeAgain) {
                 words = [word]; // Wrap in array to match downstream logic
                 selectedCategory = mode;
                 if (mode === 'learned' || mode === 'perfect') {
@@ -3623,7 +3632,6 @@ function showNextWord(reviewSnapshot = null) {
                     shouldShowReview = true;
                     reviewType = 'weak';
                 }
-                const key = getWordKeySafe(word, word.__sourceLevel || gameState.currentLevel);
                 const manualReason = mode === 'weak' ? 'manual-weak' : 'manual-learned';
                 gameState.currentQuestionReason = getReviewQuestionReasonForWord(key, mode, manualReason);
             } else {
@@ -3754,7 +3762,8 @@ function showNextWord(reviewSnapshot = null) {
     gameState.globalQuestionCount++;
 
     if (words.length === 0) {
-        showNoWordsMessage();
+        if (offerPracticeAgain) gameState.currentWord = null;
+        showNoWordsMessage(offerPracticeAgain);
         if (!reviewSnapshot || !renderedReviewSnapshots.has(reviewSnapshot)) {
             updateReviewProgressUI(reviewSnapshot || buildReviewQueueSnapshot());
         }
@@ -3836,7 +3845,7 @@ function showWord(word) {
     fitVocabWordText();
 }
 
-function showNoWordsMessage() {
+function showNoWordsMessage(offerPracticeAgain = false) {
     window.WordIllustrations?.clear();
     const cardsArea = document.getElementById('cardsArea');
     const modeNames = {
@@ -3852,6 +3861,16 @@ function showNoWordsMessage() {
     }
 
     cardsArea.innerHTML = `<div class="no-words">${message}</div>`;
+    if (offerPracticeAgain) {
+        const notice = cardsArea.querySelector('.no-words');
+        notice.textContent = 'ほかに練習する単語はありません。';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'review-timing-link';
+        button.textContent = 'もう一度練習';
+        button.addEventListener('click', () => showNextWord());
+        notice.append(document.createElement('br'), button);
+    }
     window.WordIllustrations.refreshPrevious(null);
     const hasPreviousIllustration = !document.getElementById('previousIllustrationBtn').hidden;
     document.getElementById('exampleArea').style.display = hasPreviousIllustration || gameStateHistory.length > 0 ? 'flex' : 'none';
@@ -3937,7 +3956,7 @@ function handleVocabCardClick(event, revealMeaning = false) {
     }
     // A revealed answer has already been scored, whether correct or incorrect.
     if (gameState.meaningCardFlipped) {
-        showNextWord();
+        showNextWord(null, true);
         return;
     }
 
@@ -4004,7 +4023,7 @@ function handleVocabCardClick(event, revealMeaning = false) {
         window.WordIllustrations?.show(resolveReferencedVocabularyWord(currentWord, getWordSourceLevel(currentWord, gameState.currentLevel)),
             getWordSourceLevel(currentWord, gameState.currentLevel), vocabularyDatabase);
     } else {
-        showNextWord(reviewSnapshot);
+        showNextWord(reviewSnapshot, true);
     }
     animateCharacter();
     saveGame();
@@ -4070,7 +4089,7 @@ function handleMeaningCardClick(e) {
         saveGame();
     } else {
         // If already flipped, clicking it again = Next Word
-        showNextWord();
+        showNextWord(null, true);
     }
 }
 

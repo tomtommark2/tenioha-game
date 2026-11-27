@@ -14,15 +14,15 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Poppins:wght@400;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=2026.1107.1748">
-    <link rel="stylesheet" href="example-reading.css?v=2026.1107.1748">
-    <link rel="stylesheet" href="wordbooks-m3e.css?v=2026.1107.1748">
-    <link rel="stylesheet" href="header-m3e.css?v=2026.1107.1748">
-    <link rel="stylesheet" href="daily-study.css?v=2026.1107.1748">
-    <link rel="stylesheet" href="sister-apps.css?v=2026.1107.1748">
-    <link rel="preload" href="data/vocabulary.js?v=2026.1107.1748" as="script">
-    <link rel="preload" href="data/ipa_overrides.js?v=2026.1107.1748" as="script">
-    <link rel="preload" href="js/game_logic.js?v=2026.1107.1748" as="script">
+    <link rel="stylesheet" href="style.css?v=2026.1127.2101">
+    <link rel="stylesheet" href="example-reading.css?v=2026.1127.2101">
+    <link rel="stylesheet" href="wordbooks-m3e.css?v=2026.1127.2101">
+    <link rel="stylesheet" href="header-m3e.css?v=2026.1127.2101">
+    <link rel="stylesheet" href="daily-study.css?v=2026.1127.2101">
+    <link rel="stylesheet" href="sister-apps.css?v=2026.1127.2101">
+    <link rel="preload" href="data/vocabulary.js?v=2026.1127.2101" as="script">
+    <link rel="preload" href="data/ipa_overrides.js?v=2026.1127.2101" as="script">
+    <link rel="preload" href="js/game_logic.js?v=2026.1127.2101" as="script">
 </head>
 
 <body>
@@ -496,8 +496,9 @@
 
                 <section id="studySettingsReview" class="study-settings-panel" role="tabpanel" aria-labelledby="studySettingsReviewTab" hidden>
                     <details id="reviewTimingSettings" class="study-mode-card study-scope-card review-timing-settings">
-                        <summary>復習タイミング <span id="reviewTimingLabel">標準</span></summary>
-                        <div class="review-timing-options" role="group" aria-label="復習間隔">
+                        <summary>復習タイミング <span id="reviewTimingLabel">標準・5分</span></summary>
+                        <p id="correctReviewTimingLabel">正解後の復習</p>
+                        <div class="review-timing-options" role="group" aria-labelledby="correctReviewTimingLabel">
                             <button type="button" data-review-timing="short" aria-pressed="false" onclick="selectReviewTiming('short')">短め</button>
                             <button type="button" data-review-timing="standard" aria-pressed="true" onclick="selectReviewTiming('standard')">標準</button>
                             <button type="button" data-review-timing="long" aria-pressed="false" onclick="selectReviewTiming('long')">長め</button>
@@ -505,8 +506,13 @@
                         <p id="reviewTimingExample"></p>
                         <p>正解後の間隔（目安）</p>
                         <p id="reviewTimingIntervals" class="review-timing-intervals"></p>
-                        <p>次の回答から適用。予定済みの復習日時は変わりません。</p>
-                        <p>不正解は5分後に再学習。「完璧」は通常の復習対象から外れます。</p>
+                        <p id="relearningTimingLabel">不正解後の再学習</p>
+                        <div class="review-timing-options" role="group" aria-labelledby="relearningTimingLabel">
+                            <button type="button" data-relearning-minutes="5" aria-pressed="true" onclick="selectRelearningMinutes(5)">5分</button>
+                            <button type="button" data-relearning-minutes="15" aria-pressed="false" onclick="selectRelearningMinutes(15)">15分</button>
+                            <button type="button" data-relearning-minutes="30" aria-pressed="false" onclick="selectRelearningMinutes(30)">30分</button>
+                        </div>
+                        <p>次の回答から適用。「完璧」は通常の復習対象から外れます。</p>
                         <p id="reviewTimingStatus" role="status" aria-live="polite"></p>
                     </details>
                     <details id="masterySettings" class="study-mode-card study-scope-card">
@@ -542,7 +548,7 @@
                             <summary>判定のしくみ</summary>
                             <button type="button" class="review-timing-link" onclick="openReviewTimingSettings()">復習タイミングを確認・変更</button>
                             <p>実際の回答数で判定します。1回中1回の正解も100%です。</p>
-                            <p>不正解は「苦手」に戻り、5分後に再学習。正解後にもう一度判定します。</p>
+                            <p>不正解は「苦手」に戻り、次に正解したときに再判定します。</p>
                             <p>回数を切り替えても直近10回の履歴は保持します。90%から5回設定へ変えると100%になります。</p>
                             <p>「完璧」の単語も一覧から解き直せます。基準を変えると「戻る」はリセットされます。</p>
                         </details>
@@ -663,8 +669,8 @@
     </div>
 
     <!-- Import External Vocabulary Data -->
-    <script src="data/vocabulary.js?v=2026.1107.1748"></script>
-<script src="data/ipa_overrides.js?v=2026.1107.1748"></script>
+    <script src="data/vocabulary.js?v=2026.1127.2101"></script>
+<script src="data/ipa_overrides.js?v=2026.1127.2101"></script>
 
     <!-- Force Update Modal (Blocking) -->
     <div id="forceUpdateModal" class="modal-overlay"
@@ -1280,7 +1286,7 @@
     </div>
     </div>
 
-    <link rel="stylesheet" href="feedback.css?v=2026.1107.1748">
+    <link rel="stylesheet" href="feedback.css?v=2026.1127.2101">
     <div id="feedbackModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
         <section class="feedback-sheet">
             <div class="feedback-heading"><h2 id="feedbackTitle">ひとこと・改善案</h2><button id="feedbackClose" type="button" aria-label="閉じる">×</button></div>
@@ -1354,25 +1360,25 @@
             <p id="dailyStudyStorageStatus" class="daily-study-note" role="status"></p>
         </section>
     </div>
-    <script src="js/version.js?v=2026.1107.1748"></script>
-    <script src="js/update_manager.js?v=2026.1107.1748"></script>
-    <script src="js/config.js?v=2026.1107.1748"></script>
-    <script src="js/app_check_client.js?v=2026.1107.1748"></script>
-    <script src="data/announcements.js?v=2026.1107.1748"></script>
-    <script src="js/utils.js?v=2026.1107.1748"></script>
-    <script src="data/word-illustrations.js?v=2026.1107.1748"></script>
-    <script src="js/word_illustrations.js?v=2026.1107.1748"></script>
+    <script src="js/version.js?v=2026.1127.2101"></script>
+    <script src="js/update_manager.js?v=2026.1127.2101"></script>
+    <script src="js/config.js?v=2026.1127.2101"></script>
+    <script src="js/app_check_client.js?v=2026.1127.2101"></script>
+    <script src="data/announcements.js?v=2026.1127.2101"></script>
+    <script src="js/utils.js?v=2026.1127.2101"></script>
+    <script src="data/word-illustrations.js?v=2026.1127.2101"></script>
+    <script src="js/word_illustrations.js?v=2026.1127.2101"></script>
     <script src="scripts/qrcode.min.js"></script>
-    <script src="js/word_grouping.js?v=2026.1107.1748"></script>
-    <script src="js/my_wordbooks.js?v=2026.1107.1748"></script>
-    <script src="js/daily_study.js?v=2026.1107.1748"></script>
-    <script src="js/game_logic.js?v=2026.1107.1748"></script>
-    <script src="js/example_reading.js?v=2026.1107.1748"></script>
+    <script src="js/word_grouping.js?v=2026.1127.2101"></script>
+    <script src="js/my_wordbooks.js?v=2026.1127.2101"></script>
+    <script src="js/daily_study.js?v=2026.1127.2101"></script>
+    <script src="js/game_logic.js?v=2026.1127.2101"></script>
+    <script src="js/example_reading.js?v=2026.1127.2101"></script>
     <script src="js/example_reading_preview.js"></script>
-    <script src="js/ui_manager.js?v=2026.1107.1748"></script>
-    <script src="js/sister_apps.js?v=2026.1107.1748"></script>
-    <script src="js/feedback.js?v=2026.1107.1748"></script>
-    <script type="module" src="js/firebase_app_v2.js?v=2026.1107.1748"></script>
+    <script src="js/ui_manager.js?v=2026.1127.2101"></script>
+    <script src="js/sister_apps.js?v=2026.1127.2101"></script>
+    <script src="js/feedback.js?v=2026.1127.2101"></script>
+    <script type="module" src="js/firebase_app_v2.js?v=2026.1127.2101"></script>
     <div style="position: fixed; bottom: 5px; right: 5px; font-size: 10px; color: #ccc; z-index: 1000;"
         id="currentVersion">loading...</div>
     <script>

@@ -63,7 +63,7 @@ Scheduled review intervals are:
 `1 day -> 3 days -> 7 days -> 14 days -> 30 days -> 60 days`
 
 - A correct answer advances the interval.
-- An incorrect answer starts a five-minute relearning loop and lowers the SRS step.
+- An incorrect answer starts a relearning interval (5 minutes by default) and lowers the SRS step.
 - Existing `learned` words migrate as 3-day reviews.
 - Existing `perfect` words migrate as 30-day reviews, with the next correct answer advancing to 60 days.
 
@@ -72,7 +72,8 @@ Scheduled review intervals are:
 - 出題・復習・表示設定の「復習タイミング」で短め／標準／長めを選ぶ。「判定のしくみ」からも開ける。
 - 正解後の間隔は、短めが上記の0.5倍、標準が1倍、長めが2倍。最初の段階は12時間／1日／2日、最終段階は30日／60日／120日。既存の±20%の分散を維持する。
 - 苦手な語も過去の段階に応じて次の間隔が変わるので、UIは最初の段階の例と全段階の目安を表示する。
-- 不正解時の段階を1つ戻す処理と5分後の再学習は全設定共通。完璧の判定条件・分類・既存の期限は設定変更では動かさない。
+- 不正解後の再学習は、正解後の間隔とは独立して5分（初期値）・15分・30分から選ぶ。次の誤答から適用し、段階は1つ戻す。設定 `relearningMinutes` は学習セーブに含め、欠損・不正値は5分として読む。
+- 「復習だけ」は期限が来た語だけを出す。手動の「苦手・得意」は、期限の来た語が尽きたら期限前の語も練習できる。ほかに候補があれば直前と違う語を選び、正解した同じ1語しか候補がない場合は「もう一度練習」から再開する。
 - 選択時に即時保存し、次の回答から適用する。保存失敗時は元の設定へ戻す。`reviewTiming` を端末・クラウドに保存し、欠損や不正値は `standard` にする。
 - 配点は従来のSRS段階を基準とし、`scheduledIntervalDays` は倍率適用前の日数を保持する。サーバーの配点テーブル・送信形式は変更しない。短めでは同期間内の復習機会が増えるが、1回答の配点は変わらない。
 - 回答Undoは回答前の期限を復元し、ユーザーが選んだタイミング設定は保持する。
@@ -90,7 +91,7 @@ Scheduled review intervals are:
 - 10回・90%から5回へ変更した場合は、同じ条件を満たす整数の正解数に切り上げ、5回すべて（100%）にする。変更理由を画面に表示する。10回へ戻す場合も現在の割合を保持する。
 - 各SRS項目の `recentAnswers` は常に最新10件を保持し、判定に使う末尾5／10件だけを切り替える。同日・手動回答も実際の正誤操作として数える。累積件数は保持し、「戻る」で直近履歴も戻す。
 - 分母は設定回数を上限とする実回答数。10回設定でも1/1は100%で完璧、2/3は約67%で得意、4/5は80%で完璧（基準80%の場合）。基準未満で半分以上なら得意、それ未満なら苦手。0件は正答率を計算せず、新規語は未学習のまま。未回答を不正解として埋めない。
-- 不正解直後は苦手として5分再学習を優先し、正解後に再判定する。
+- 不正解直後は苦手として再学習を優先し、正解後に再判定する。
 - 旧保存の回答順序は推測せず、実回答記録が0件の間だけ分類を引き継ぐ。1件以上の記録があれば直近実績で再判定して `legacyReviewState` を解除する。5→10回への変更でも準備中には戻さず、保存されている最大10件で判定する。
 - 設定は選んだ瞬間に分類・キュー・件数へ反映して端末保存する。適用ボタンや取り消し操作はない。保存失敗時は設定・分類・移行状態を元に戻し、失敗を表示する。
 - 画面には保存結果と分類の増減、現在の復習対象／今すぐ復習の件数を表示する。復習件数は選択中のレベル・品詞で絞り込む。
@@ -113,7 +114,7 @@ The score rewards facing scheduled weaknesses. A word scores whenever it was alr
 Every answer to a scheduled review of an allowed database word earns points (user-created words are excluded):
 
 - Incorrect answer: 1 point.
-- Correct answer in the five-minute relearning loop: 2 points.
+- Correct answer in a due relearning review: 2 points.
 - Correct answer at a 1-day or 3-day interval: 3 points.
 - Correct answer at a 7-day interval: 4 points.
 - Correct answer at a 14-day interval: 5 points.
@@ -142,7 +143,7 @@ Repeated incorrect answers continue to earn 1 point because each due review atte
 
 2026-09-09の[単語カード統合](word-grouping.md)では、主CEFR層の同綴り複数行を単語単位の1履歴にする。統合対象の旧学習履歴だけ削除して未学習へ戻す（ユーザー承認済み・バックアップなし）。累積ポイント、復習スコア、送信待ちの獲得済みスコアイベントは削除しない。`wordGroupingVersion: 1` を端末／クラウドに保持し、統合後の回答は再移行で消さない。配点式は変更しない。
 
-Each SRS entry may contain `isRelearning` to distinguish the five-minute relearning loop from a scheduled 1-day review.
+Each SRS entry may contain `isRelearning` to distinguish relearning from a scheduled 1-day review.
 
 Each scored answer has an `eventId` used only to make network retries idempotent. Cloud ranking state remains keyed by Firebase user and normalized word hash. The fixed word record keeps only the 10 most recent hashed event IDs, so duplicate protection does not create an unbounded event collection. Daily and weekly collections contain aggregate scores only.
 
