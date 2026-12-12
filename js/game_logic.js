@@ -658,16 +658,45 @@ function cloneDecksForUndo(decks) {
     ]));
 }
 
+function captureWordProgress(key) {
+    const lastKey = `${key}_last`;
+    const hasOwn = (obj, property) => !!obj && Object.prototype.hasOwnProperty.call(obj, property);
+    return {
+        key,
+        wordState: { exists: hasOwn(gameState.wordStates, key), value: gameState.wordStates[key] },
+        srsEntry: { exists: hasOwn(gameState.srsData, key), value: cloneUndoValue(gameState.srsData?.[key]) },
+        learnedInterval: {
+            exists: hasOwn(gameState.learnedWordIntervals, key),
+            value: gameState.learnedWordIntervals?.[key],
+            lastExists: hasOwn(gameState.learnedWordIntervals, lastKey),
+            lastValue: gameState.learnedWordIntervals?.[lastKey]
+        },
+        actionCounts: { ...gameState.actionCounts }
+    };
+}
+
+function restoreWordProgress({ key, wordState, srsEntry, learnedInterval, actionCounts }) {
+    gameState.actionCounts = { ...actionCounts };
+    if (!key) return;
+    if (wordState.exists) gameState.wordStates[key] = wordState.value;
+    else delete gameState.wordStates[key];
+    if (srsEntry.exists) gameState.srsData[key] = cloneUndoValue(srsEntry.value);
+    else delete gameState.srsData[key];
+    if (learnedInterval.exists) gameState.learnedWordIntervals[key] = learnedInterval.value;
+    else delete gameState.learnedWordIntervals[key];
+    const lastKey = `${key}_last`;
+    if (learnedInterval.lastExists) gameState.learnedWordIntervals[lastKey] = learnedInterval.lastValue;
+    else delete gameState.learnedWordIntervals[lastKey];
+}
+
 // Save current state to history (Max 1 step for now)
 function saveState() {
     const currentWord = gameState.currentWord;
     const key = currentWord
         ? getWordKeySafe(currentWord, currentWord.__sourceLevel || gameState.currentLevel)
         : null;
-    const lastKey = key ? `${key}_last` : null;
-    const hasOwn = (obj, property) => !!obj && Object.prototype.hasOwnProperty.call(obj, property);
     const stateSnapshot = {
-        key,
+        ...captureWordProgress(key),
         scalars: {
             currentMode: gameState.currentMode,
             currentLevel: gameState.currentLevel,
@@ -685,21 +714,6 @@ function saveState() {
             lastReviewQueueCount: gameState.lastReviewQueueCount,
             pendingQueuePop: cloneUndoValue(gameState.pendingQueuePop)
         },
-        wordState: key ? {
-            exists: hasOwn(gameState.wordStates, key),
-            value: gameState.wordStates[key]
-        } : null,
-        srsEntry: key ? {
-            exists: hasOwn(gameState.srsData, key),
-            value: cloneUndoValue(gameState.srsData?.[key])
-        } : null,
-        learnedInterval: key ? {
-            exists: hasOwn(gameState.learnedWordIntervals, key),
-            value: gameState.learnedWordIntervals?.[key],
-            lastExists: hasOwn(gameState.learnedWordIntervals, lastKey),
-            lastValue: gameState.learnedWordIntervals?.[lastKey]
-        } : null,
-        actionCounts: { ...gameState.actionCounts },
         reviewScore: cloneUndoValue(gameState.reviewScore),
         dailyStats: cloneUndoValue(gameState.dailyStats),
         dailyStudy: window.DailyStudy?.captureAnswer(key),
@@ -721,30 +735,11 @@ function undoLastAction() {
 
     const snapshot = gameStateHistory.pop();
     Object.assign(gameState, snapshot.scalars);
-    gameState.actionCounts = snapshot.actionCounts;
+    restoreWordProgress(snapshot);
     gameState.reviewScore = snapshot.reviewScore;
     gameState.dailyStats = snapshot.dailyStats;
     gameState.decks = cloneDecksForUndo(snapshot.decks);
 
-    if (snapshot.key) {
-        if (snapshot.wordState.exists) gameState.wordStates[snapshot.key] = snapshot.wordState.value;
-        else delete gameState.wordStates[snapshot.key];
-
-        if (snapshot.srsEntry.exists) gameState.srsData[snapshot.key] = cloneUndoValue(snapshot.srsEntry.value);
-        else delete gameState.srsData[snapshot.key];
-
-        const lastKey = `${snapshot.key}_last`;
-        if (snapshot.learnedInterval.exists) {
-            gameState.learnedWordIntervals[snapshot.key] = snapshot.learnedInterval.value;
-        } else {
-            delete gameState.learnedWordIntervals[snapshot.key];
-        }
-        if (snapshot.learnedInterval.lastExists) {
-            gameState.learnedWordIntervals[lastKey] = snapshot.learnedInterval.lastValue;
-        } else {
-            delete gameState.learnedWordIntervals[lastKey];
-        }
-    }
     if (snapshot.reviewQueueOrder?.length) {
         const order = gameState.reviewQueueWasShuffled ? gameState.reviewQueueShuffleOrder : snapshot.reviewQueueOrder;
         gameState.reviewQueueShuffleOrder = snapshot.reviewQueueOrder.includes(snapshot.key)
@@ -2133,14 +2128,32 @@ const WORD_LIST_POS_LABEL = {
     'other': '他'
 };
 
+const WORD_LIST_MODES = ['en-ja', 'ja-en', 'both'];
+
+function readWordListMode() {
+    try {
+        const saved = localStorage.getItem('vocabGame_wordListMode');
+        if (WORD_LIST_MODES.includes(saved)) return saved;
+        if (localStorage.getItem('vocabGame_wordListShowMeaning') === 'true') return 'both';
+    } catch { /* The list also works without browser storage. */ }
+    return 'en-ja';
+}
+
 var wordListState = {
     level: 'basic',
     filter: 'all',
     sort: 'abc',
-    showMeaning: localStorage.getItem('vocabGame_wordListShowMeaning') === 'true',
+    page: 0,
+    cardMode: readWordListMode(),
     searchOpen: false,
     query: ''
 };
+
+const WORD_LIST_PAGE_SIZE = 20;
+const wordListCollator = new Intl.Collator('en', { sensitivity: 'base' });
+let wordListShuffleOrder = null;
+let wordListItems = [];
+let wordListSelection = null;
 
 function normalizeWordListLevel(level) {
     if (level === 'my' && window.MyWordbooks.getBook() && window.WordIllustrations.canUseLevel('my')) return level;
@@ -2167,7 +2180,7 @@ function renderWordListControls() {
     if (levelHost) {
         levelHost.innerHTML = levels.map(([key, label, cefr]) => `
             <button type="button" class="word-list-level-btn ${wordListState.level === key ? 'active' : ''}"
-                onclick="setWordListLevel('${key}')">
+                aria-pressed="${wordListState.level === key}" onclick="setWordListLevel('${key}')">
                 ${escapeHtml(label)} <span>${escapeHtml(cefr)}</span>
             </button>
         `).join('');
@@ -2177,7 +2190,7 @@ function renderWordListControls() {
     if (filterHost) {
         filterHost.innerHTML = WORD_LIST_FILTERS.map(([key, label]) => `
             <button type="button" class="word-list-chip word-list-chip-${key} ${wordListState.filter === key ? 'active' : ''}"
-                onclick="setWordListFilter('${key}')">
+                aria-pressed="${wordListState.filter === key}" onclick="setWordListFilter('${key}')">
                 <span class="word-list-chip-label"><span class="word-list-state-dot" aria-hidden="true"></span>${escapeHtml(label)}</span>
                 <span class="word-list-chip-count">${filterCounts[key].toLocaleString()}</span>
             </button>
@@ -2189,12 +2202,7 @@ function renderWordListControls() {
         meta.textContent = `${levelInfo[1]} ${levelInfo[2]} ・ ${levelWords.length.toLocaleString()}語`;
     }
 
-    const meaningState = document.getElementById('wordListMeaningState');
-    if (meaningState) meaningState.textContent = wordListState.showMeaning ? 'ON' : 'OFF';
-
-    document.querySelectorAll('.word-list-sort-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.sort === wordListState.sort);
-    });
+    document.getElementById('wordListSort').value = wordListState.sort;
 
     const searchRow = document.getElementById('wordListSearchRow');
     if (searchRow) searchRow.style.display = wordListState.searchOpen ? 'flex' : 'none';
@@ -2217,6 +2225,14 @@ function getSortedWordListItems() {
     const query = String(wordListState.query || '').trim().toLowerCase();
     let words = window.WordIllustrations.accessibleWords(level, vocabularyDatabase);
 
+    // Keep the list's order independent of the learning deck, even while filtering.
+    if (wordListState.sort === 'shuffle') {
+        if (wordListShuffleOrder?.length !== words.length) {
+            wordListShuffleOrder = createShuffledDeck(words.map((_, i) => i));
+        }
+        words = wordListShuffleOrder.map(i => words[i]);
+    }
+
     words = words.filter(word => {
         const key = getWordKey(word, level);
         const state = getWordListStateForKey(key);
@@ -2230,6 +2246,8 @@ function getSortedWordListItems() {
         return haystack.includes(query);
     });
 
+    if (wordListState.sort === 'shuffle') return words;
+
     words.sort((a, b) => {
         if (wordListState.sort === 'pos') {
             const ai = WORD_LIST_POS_ORDER.indexOf(a.pos || 'other');
@@ -2238,82 +2256,283 @@ function getSortedWordListItems() {
             const bpos = bi === -1 ? WORD_LIST_POS_ORDER.length : bi;
             if (apos !== bpos) return apos - bpos;
         }
-        return String(a.word || '').localeCompare(String(b.word || ''), 'en', { sensitivity: 'base' });
+        return wordListCollator.compare(a.word || '', b.word || '');
     });
 
     return words;
 }
 
-function renderWordList() {
+function wordListPosBadge(pos, label = WORD_LIST_POS_LABEL[pos] || pos) {
+    const posClass = WORD_LIST_POS_CLASS[pos] || WORD_LIST_POS_CLASS.other;
+    return `<span class="word-list-pos-badge ${posClass}">${escapeHtml(label)}</span>`;
+}
+
+function renderWordList(view = null) {
     const modal = document.getElementById('wordListModal');
     if (!modal || modal.style.display === 'none') return;
 
     renderWordListControls();
+    // A status change cannot reorder the unfiltered list. Keep its cards and focus in place.
+    if (view && wordListState.filter === 'all') {
+        const card = document.querySelector('#wordListGrid .is-selected');
+        if (card) {
+            const state = getWordListStateForKey(card.dataset.wordListKey);
+            for (const [name] of WORD_LIST_FILTERS) {
+                card.classList.toggle('word-list-card-state-' + name, name === state);
+            }
+            return;
+        }
+    }
+    wordListItems = getSortedWordListItems();
+    const pages = Math.ceil(wordListItems.length / WORD_LIST_PAGE_SIZE);
+    const select = document.getElementById('wordListPage');
+    select.innerHTML = Array.from({ length: pages }, (_, i) =>
+        `<option value="${i}">${i + 1} / ${pages}</option>`
+    ).join('') || '<option value="0">0 / 0</option>';
+    select.disabled = pages < 2;
 
+    const initials = new Set(wordListItems.map(word => word.word.trim().charAt(0).toUpperCase()));
+    document.querySelectorAll('#wordListAlphabet button').forEach(button => {
+        button.disabled = !initials.has(button.textContent);
+    });
+    changeWordListPage(view?.page ?? 0);
+    if (view) {
+        const grid = document.getElementById('wordListGrid');
+        grid.querySelectorAll('.word-list-flashcard').forEach(card => {
+            if (view.revealed.has(card.dataset.wordListKey)) card.setAttribute('aria-pressed', 'true');
+        });
+        grid.scrollTop = view.scrollTop;
+        updateWordListCardReset();
+    }
+}
+
+function changeWordListPage(page) {
+    closeWordListAlphabet();
+    const last = Math.max(0, Math.ceil(wordListItems.length / WORD_LIST_PAGE_SIZE) - 1);
+    wordListState.page = Math.max(0, Math.min(page, last));
+    document.getElementById('wordListPage').value = wordListState.page;
+    document.getElementById('wordListPrev').disabled = wordListState.page === 0;
+    document.getElementById('wordListNext').disabled = wordListState.page === last;
+    renderWordListPage();
+}
+
+function renderWordListPage(keepPosition = false) {
     const grid = document.getElementById('wordListGrid');
-    if (!grid) return;
-
-    const level = normalizeWordListLevel(wordListState.level);
-    const words = getSortedWordListItems();
-
-    if (words.length === 0) {
-        grid.innerHTML = '<div class="word-list-empty">条件に合う単語がありません</div>';
-        updateWordListPosition();
-        return;
+    const { level, page, cardMode } = wordListState;
+    const anchor = keepPosition && grid.scrollTop > 0
+        ? Array.from(grid.children).findIndex(card => card.offsetTop + card.offsetHeight > grid.scrollTop + 1) : 0;
+    for (const button of document.getElementById('wordListDirections').children) {
+        button.setAttribute('aria-pressed', String(cardMode === button.dataset.direction));
     }
 
-    grid.innerHTML = words.map((word, index) => {
+    const start = page * WORD_LIST_PAGE_SIZE;
+    const words = wordListItems.slice(start, start + WORD_LIST_PAGE_SIZE);
+    const position = document.getElementById('wordListPosition');
+    position.textContent = words.length ? `${start + 1}–${start + words.length}語` : '0語';
+
+    const both = cardMode === 'both';
+    grid.innerHTML = words.map(word => {
         const key = getWordKey(word, level);
         const state = getWordListStateForKey(key);
         const pos = word.pos || 'other';
-        const posClass = WORD_LIST_POS_CLASS[pos] || WORD_LIST_POS_CLASS.other;
-        const posLabel = word.senses ? [...new Set(word.senses.map(sense => sense.pos))].join(' / ') : WORD_LIST_POS_LABEL[pos] || pos;
-        const meaning = word.senses ? word.senses.map(sense => `${sense.pos}：${cleanMeaningForDisplay(sense.meaning).replace(/^【[名動形副助接前代冠数間限定]】\s*/, '')}`).join(' ／ ') : cleanMeaningForDisplay(word.meaning);
-        const wordLength = String(word.word || '').length;
-        const lengthClass = wordLength >= 13 ? 'word-list-word-xl' : wordLength >= 10 ? 'word-list-word-long' : '';
-        const firstLetter = String(word.word || '').trim().charAt(0).toUpperCase();
+        const posLabel = word.senses ? [...new Set(word.senses.map(sense => sense.pos))].join('/') : undefined;
+        const lengthClass = word.word.length >= 13 ? 'word-list-word-xl' : word.word.length >= 10 ? 'word-list-word-long' : '';
+        const english = `<span class="word-list-card-word ${lengthClass}">${escapeHtml(word.word)}</span>${wordListPosBadge(pos, posLabel)}`;
+        const meaning = (word.senses || [word]).map(sense => {
+            const text = cleanMeaningForDisplay(sense.meaning).replace(/^【[名動形副助接前代冠数間限定]】\s*/, '');
+            const label = word.senses && both ? `${sense.pos}：` : '';
+            const badge = both ? '' : wordListPosBadge(sense.pos || pos);
+            return `<span class="word-list-card-meaning">${escapeHtml(label + (text || sense.phrase || ''))}${badge}</span>`;
+        }).join(both ? ' ／ ' : '');
+        const japanese = `<span class="word-list-definitions">${meaning}</span>`;
+        const stateClass = 'word-list-card-state-' + escapeHtml(state);
+        if (both) {
+            return `
+                <button type="button" class="word-list-card ${stateClass}" data-word-list-key="${escapeHtml(key)}" aria-pressed="false">
+                    <span class="word-list-card-primary">${english}</span>
+                    ${japanese}
+                </button>
+            `;
+        }
+        const [front, back] = cardMode === 'en-ja' ? [english, japanese] : [japanese, english];
         return `
-            <button type="button"
-                class="word-list-card word-list-card-state-${escapeHtml(state)} ${wordListState.showMeaning ? '' : 'hide-meaning'}"
-                data-word-list-index="${index}"
-                data-word-list-letter="${escapeHtml(firstLetter)}"
-                onclick="openWordFromList('${encodeURIComponent(level)}', '${encodeURIComponent(key)}')">
-                <span class="word-list-card-primary">
-                    <span class="word-list-card-word ${lengthClass}">${escapeHtml(word.word)}</span>
-                    <span class="word-list-pos-badge ${posClass}">${escapeHtml(posLabel)}</span>
-                </span>
-                ${wordListState.showMeaning ? `<div class="word-list-card-meaning">${escapeHtml(meaning || word.phrase || '')}</div>` : ''}
+            <button type="button" class="word-list-card ${stateClass} word-list-flashcard" data-word-list-key="${escapeHtml(key)}" aria-pressed="false">
+                <span class="word-list-card-primary">${front}</span>
+                <span class="word-list-card-primary">${back}</span>
             </button>
         `;
-    }).join('');
-
-    grid.scrollTop = 0;
-    requestAnimationFrame(updateWordListPosition);
+    }).join('') || '<div class="word-list-empty">条件に合う単語がありません</div>';
+    showWordListSelection(null);
+    updateWordListCardReset();
+    grid.scrollTop = anchor > 0 ? grid.children[anchor].offsetTop : 0;
 }
 
-function updateWordListPosition() {
-    const grid = document.getElementById('wordListGrid');
-    const position = document.getElementById('wordListPosition');
-    if (!grid || !position) return;
+window.setWordListCardMode = function (mode) {
+    if (!WORD_LIST_MODES.includes(mode) || mode === wordListState.cardMode) return;
+    wordListState.cardMode = mode;
+    closeWordListAlphabet();
+    renderWordListPage(true);
+    try {
+        localStorage.setItem('vocabGame_wordListMode', mode);
+    } catch { /* Keep the selected mode for this session. */ }
+};
 
-    const cards = Array.from(grid.querySelectorAll('.word-list-card'));
-    if (!cards.length) {
-        position.textContent = '– ・ 0 / 0';
+function updateWordListCardReset() {
+    const reset = document.getElementById('wordListCardReset');
+    reset.disabled = !document.querySelector('#wordListGrid [aria-pressed="true"]');
+    reset.textContent = reset.disabled ? 'タップで確認' : 'すべて隠す';
+    reset.hidden = !wordListItems.length || wordListState.cardMode === 'both';
+}
+
+window.resetWordListCards = function () {
+    document.querySelectorAll('#wordListGrid [aria-pressed="true"]').forEach(card => {
+        card.setAttribute('aria-pressed', 'false');
+    });
+    showWordListSelection(null);
+    updateWordListCardReset();
+};
+
+function showWordListSelection(selection, message = '') {
+    wordListSelection = selection;
+    const grid = document.getElementById('wordListGrid');
+    const selected = selection?.key;
+    for (const card of grid.querySelectorAll('.word-list-card')) {
+        const active = card.dataset.wordListKey === selected;
+        card.classList.toggle('is-selected', active);
+        if (wordListState.cardMode === 'both') card.setAttribute('aria-pressed', String(active));
+    }
+    const undo = Boolean(selection?.undo);
+    const weak = selected && getWordListStateForKey(selected) === 'weak';
+    const actionable = Boolean(selection && (undo || !weak));
+    const shuffled = wordListState.sort === 'shuffle';
+    document.getElementById('wordListAlphaButton').hidden = actionable || shuffled;
+    document.getElementById('wordListReshuffle').hidden = actionable || !shuffled;
+    document.getElementById('wordListPosition').hidden = Boolean(selection);
+    const summary = document.getElementById('wordListSelection');
+    const action = document.getElementById('wordListWeakAction');
+    summary.hidden = !selection;
+    action.hidden = !actionable;
+    if (!selection) return;
+
+    const status = message || (undo ? '追加済み' : weak ? 'すでに苦手' : '選択中');
+    summary.setAttribute('aria-label', `${selection.word}、${status}。選択を解除`);
+    summary.title = selection.word;
+    document.getElementById('wordListSelectedWord').textContent = selection.word;
+    document.getElementById('wordListSelectedStatus').textContent = status;
+    action.classList.toggle('is-undo', undo);
+    document.getElementById('wordListWeakLabel').textContent = undo ? '取り消す' : '苦手に追加';
+    document.getElementById('wordListWeakNote').hidden = undo;
+}
+
+window.dismissWordListSelection = function () {
+    const card = document.querySelector('#wordListGrid .is-selected');
+    showWordListSelection(null);
+    (card || document.getElementById('wordListPage')).focus({ preventScroll: true });
+};
+
+function captureWordListView() {
+    const grid = document.getElementById('wordListGrid');
+    const revealed = grid.querySelectorAll('.word-list-flashcard[aria-pressed="true"]');
+    return {
+        page: wordListState.page,
+        scrollTop: grid.scrollTop,
+        revealed: new Set(Array.from(revealed, card => card.dataset.wordListKey))
+    };
+}
+
+window.commitWordListWeak = function (event) {
+    const selection = wordListSelection;
+    if (!selection || event?.detail > 1 || document.getElementById('wordListModal').style.display !== 'flex') return;
+    const { key, word, undo } = selection;
+    if (!undo && (!ensureTrialAccess() || wordListSelection !== selection)) return;
+    const previous = getWordListStateForKey(key);
+    if (undo) {
+        // Never apply a stale undo to a newly loaded account or a newer answer.
+        if (undo.owner !== gameState.srsData || previous !== 'weak' ||
+            undo.reviewedAt !== gameState.srsData[key]?.lastReviewedAt) return renderWordList();
+    } else if (previous === 'weak' || !findWordListItemByKey(wordListState.level, key)) {
+        return renderWordList();
+    }
+
+    const before = captureWordProgress(key);
+    const view = undo?.view || captureWordListView();
+    const current = gameState.currentWord;
+    const onStudyCard = current && getWordKeySafe(current, current.__sourceLevel || gameState.currentLevel) === key;
+    const previousLevel = gameState.vocabLevel;
+    if (undo) restoreWordProgress(undo.before);
+    else recordIncorrectWord(key, previous);
+    const next = getWordListStateForKey(key);
+    applyLearningProgressStateChange(key, previous, next);
+    gameState.vocabLevel = buildLearningProgressSnapshot().worldLevel;
+    if (!saveGame()) {
+        restoreWordProgress(before);
+        invalidateLearningProgressSnapshot();
+        gameState.vocabLevel = previousLevel;
+        showWordListSelection(selection, '保存失敗');
         return;
     }
 
-    const top = grid.scrollTop + 1;
-    const firstVisible = cards.find(card => card.offsetTop + card.offsetHeight > top) || cards[0];
-    const index = Number(firstVisible.dataset.wordListIndex || 0);
-    const letter = firstVisible.dataset.wordListLetter || '–';
-    position.textContent = `${letter} ・ ${(index + 1).toLocaleString()} / ${cards.length.toLocaleString()}`;
-}
+    let pending = null;
+    if (undo) {
+        gameStateHistory = undo.history;
+        gameState.decks = undo.decks;
+        if (undo.queue && undo.scope === getReviewQueueShuffleScope()) {
+            gameState.reviewQueueShuffleOrder = undo.queue;
+            gameState.reviewQueueWasShuffled = true;
+            persistReviewQueueShuffleOrder();
+        }
+        if (onStudyCard) {
+            gameState.currentQuestionReason = undo.reason;
+            gameState.isReviewWord = undo.isReview;
+        }
+        window.cloudSaveUndoKeys ||= new Set();
+        window.cloudSaveUndoKeys.add(key);
+        window.DailyStudy?.undoAnswer(key, undo.daily);
+    } else {
+        pending = {
+            owner: gameState.srsData, reviewedAt: gameState.srsData[key].lastReviewedAt,
+            before, view, daily: window.DailyStudy?.captureAnswer(key),
+            history: gameStateHistory, decks: gameState.decks,
+            queue: gameState.reviewQueueWasShuffled ? [...gameState.reviewQueueShuffleOrder] : null,
+            scope: getReviewQueueShuffleScope(),
+            reason: gameState.currentQuestionReason, isReview: gameState.isReviewWord
+        };
+        // An older study-screen undo would also rewind this answer's counters.
+        gameStateHistory = [];
+        const deck = gameState.decks?.[previous];
+        if (deck?.length) {
+            const remaining = deck.filter(item => getWordKeySafe(item, item.__sourceLevel || gameState.currentLevel) !== key);
+            gameState.decks = { ...gameState.decks, [previous]: remaining };
+        }
+        if (onStudyCard) {
+            gameState.currentQuestionReason = null;
+            gameState.isReviewWord = false;
+        }
+        window.DailyStudy?.recordAnswer(key, previous, next);
+    }
+    updateUndoButton();
+    updateDisplay(null, view);
+    if (onStudyCard) updateQuestionReasonUI();
+    showWordListSelection({ key, word, undo: pending }, undo ? '取消済み' : '');
+    if (event?.detail === 0) focusWithoutScrolling(document.getElementById('wordListWeakAction'));
+};
 
-function bindWordListScroll() {
+function bindWordListCards() {
     const grid = document.getElementById('wordListGrid');
-    if (!grid || grid.dataset.positionBound === 'true') return;
-    grid.addEventListener('scroll', updateWordListPosition, { passive: true });
-    grid.dataset.positionBound = 'true';
+    if (grid.dataset.bound) return;
+    grid.addEventListener('click', event => {
+        const card = event.target.closest('.word-list-card');
+        if (!card) return;
+        closeWordListAlphabet();
+        const reveal = card.getAttribute('aria-pressed') !== 'true';
+        card.setAttribute('aria-pressed', String(reveal));
+        showWordListSelection(reveal ? {
+            key: card.dataset.wordListKey,
+            word: card.querySelector('.word-list-card-word').textContent
+        } : null);
+        updateWordListCardReset();
+    });
+    grid.dataset.bound = 'true';
 }
 
 function closeWordListAlphabet() {
@@ -2329,22 +2548,27 @@ function findWordListItemByKey(level, key) {
 
 window.openWordListModal = function () {
     wordListState.level = normalizeWordListLevel(gameState.currentLevel);
+    wordListShuffleOrder = null;
     const modal = document.getElementById('wordListModal');
     if (!modal) return;
     if (modal.parentElement !== document.body) document.body.appendChild(modal);
     modal.style.display = 'flex';
-    bindWordListScroll();
+    bindWordListCards();
     renderWordList();
 };
 
 window.closeWordListModal = function () {
     const modal = document.getElementById('wordListModal');
     if (modal) modal.style.display = 'none';
+    wordListItems = [];
+    wordListSelection = null;
+    wordListShuffleOrder = null;
     closeWordListAlphabet();
 };
 
 window.setWordListLevel = function (level) {
     wordListState.level = normalizeWordListLevel(level);
+    wordListShuffleOrder = null;
     renderWordList();
 };
 
@@ -2354,7 +2578,8 @@ window.setWordListFilter = function (filter) {
 };
 
 window.setWordListSort = function (sort) {
-    wordListState.sort = sort === 'pos' ? 'pos' : 'abc';
+    wordListState.sort = ['pos', 'shuffle'].includes(sort) ? sort : 'abc';
+    wordListShuffleOrder = null;
     renderWordList();
 };
 
@@ -2376,24 +2601,15 @@ window.jumpWordListToLetter = function (letter) {
         renderWordList();
     }
 
-    const grid = document.getElementById('wordListGrid');
-    const cards = grid ? Array.from(grid.querySelectorAll('.word-list-card')) : [];
-    const firstCard = cards[0];
-    const letterCards = cards.filter(card => card.dataset.wordListLetter === targetLetter);
-    const target = letterCards.find(card => firstCard && Math.abs(card.offsetLeft - firstCard.offsetLeft) < 1)
-        || letterCards[0];
-    if (grid && target) {
-        const listTop = firstCard ? firstCard.offsetTop : 0;
-        grid.scrollTop = Math.max(0, target.offsetTop - listTop);
-        updateWordListPosition();
-    }
+    const index = wordListItems.findIndex(word => word.word.trim().toUpperCase().startsWith(targetLetter));
     closeWordListAlphabet();
-};
-
-window.toggleWordListMeaning = function () {
-    wordListState.showMeaning = !wordListState.showMeaning;
-    localStorage.setItem('vocabGame_wordListShowMeaning', wordListState.showMeaning ? 'true' : 'false');
-    renderWordList();
+    if (index < 0) return;
+    changeWordListPage(Math.floor(index / WORD_LIST_PAGE_SIZE));
+    const card = document.getElementById('wordListGrid').children[index % WORD_LIST_PAGE_SIZE];
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'nearest' });
+    const position = document.getElementById('wordListPosition');
+    position.textContent = `${targetLetter} · ${position.textContent}`;
 };
 
 window.toggleWordListSearch = function () {
@@ -4029,6 +4245,20 @@ function handleVocabCardClick(event, revealMeaning = false) {
     saveGame();
 }
 
+// Both entry points record the same miss. Only the study screen awards review points.
+function recordIncorrectWord(key, currentState) {
+    updateSrsForWord(key, false, currentState);
+    const counter = currentState + '_incorrect';
+    if (Object.prototype.hasOwnProperty.call(gameState.actionCounts, counter)) gameState.actionCounts[counter]++;
+    if (currentState === 'perfect') {
+        gameState.learnedWordIntervals[key] = 0;
+        gameState.learnedWordIntervals[`${key}_last`] = gameState.globalQuestionCount;
+    }
+    const nextState = deriveStateFromAccuracy(key);
+    gameState.wordStates[key] = nextState;
+    return nextState;
+}
+
 function handleMeaningCardClick(e) {
     if (!ensureTrialAccess()) return;
     if (!learningSessionStarted || !gameState.currentWord) return;
@@ -4063,24 +4293,9 @@ function handleMeaningCardClick(e) {
         const previousIntervalDays = getPreviousReviewIntervalDays(ensureSrsEntry(key));
 
         awardReviewScore(key, false, previousIntervalDays);
-        updateSrsForWord(key, false, currentState);
-
-        if (currentState === 'perfect') {
-            gameState.actionCounts.perfect_incorrect++;
-            gameState.learnedWordIntervals[key] = 0;
-            gameState.learnedWordIntervals[`${key}_last`] = gameState.globalQuestionCount;
-        } else if (currentState === 'learned') {
-            gameState.actionCounts.learned_incorrect++;
-        } else if (currentState === 'unlearned') {
-            gameState.actionCounts.unlearned_incorrect++;
-            checkLevelUp();
-        } else if (currentState === 'weak') {
-            gameState.actionCounts.weak_incorrect++;
-        }
-
-        const nextState = deriveStateFromAccuracy(key);
-        gameState.wordStates[key] = nextState;
+        const nextState = recordIncorrectWord(key, currentState);
         applyLearningProgressStateChange(key, currentState, nextState);
+        if (currentState === 'unlearned') checkLevelUp();
 
         window.DailyStudy?.recordAnswer(key, currentState, nextState);
 
@@ -4139,7 +4354,7 @@ function animateCharacter() {
     // Character UI removed. No-op.
 }
 
-function updateDisplay(reviewSnapshot = null) {
+function updateDisplay(reviewSnapshot = null, wordListView = null) {
     const snapshot = reviewSnapshot || buildReviewQueueSnapshot();
     const progressSnapshot = buildLearningProgressSnapshot();
     updateWordStats(progressSnapshot);
@@ -4147,7 +4362,7 @@ function updateDisplay(reviewSnapshot = null) {
     updateProgress(progressSnapshot);
     updateReviewQueueBadge(snapshot);
     updateReviewProgressUI(snapshot);
-    renderWordList();
+    renderWordList(wordListView);
     window.MyWordbooks.refreshStudyUI();
     return snapshot;
 }

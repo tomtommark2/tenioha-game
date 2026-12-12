@@ -109,7 +109,9 @@ Scheduled review intervals are:
 
 ## Review Score
 
-The score rewards facing scheduled weaknesses. A word scores whenever it was already due when shown, whether it came from the review queue, a manual `weak`/`learned` category, or the word list. New words, cooldown words studied early, `perfect` category study, and automatic playback do not score.
+単語一覧でカードをめくるだけでは記録しない。「苦手に追加」は不正解を1回記録し、直近の正答率・今日の回答数・復習予定（設定に応じて5分／15分／30分後）を更新する。予定復習への回答には数えず、得点や送信イベントは発生しない。直後の「取り消す」で追加前の履歴と予定に戻す。
+
+The score rewards scheduled reviews on the study screen. A word scores whenever it was already due when shown, whether it came from the review queue or a manual `weak`/`learned` category. New words, cooldown words studied early, `perfect` category study, and automatic playback do not score.
 
 Every answer to a scheduled review of an allowed database word earns points (user-created words are excluded):
 

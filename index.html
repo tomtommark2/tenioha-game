@@ -14,15 +14,15 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Poppins:wght@400;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=2026.1127.2101">
-    <link rel="stylesheet" href="example-reading.css?v=2026.1127.2101">
-    <link rel="stylesheet" href="wordbooks-m3e.css?v=2026.1127.2101">
-    <link rel="stylesheet" href="header-m3e.css?v=2026.1127.2101">
-    <link rel="stylesheet" href="daily-study.css?v=2026.1127.2101">
-    <link rel="stylesheet" href="sister-apps.css?v=2026.1127.2101">
-    <link rel="preload" href="data/vocabulary.js?v=2026.1127.2101" as="script">
-    <link rel="preload" href="data/ipa_overrides.js?v=2026.1127.2101" as="script">
-    <link rel="preload" href="js/game_logic.js?v=2026.1127.2101" as="script">
+    <link rel="stylesheet" href="style.css?v=2026.1213.0331">
+    <link rel="stylesheet" href="example-reading.css?v=2026.1213.0331">
+    <link rel="stylesheet" href="wordbooks-m3e.css?v=2026.1213.0331">
+    <link rel="stylesheet" href="header-m3e.css?v=2026.1213.0331">
+    <link rel="stylesheet" href="daily-study.css?v=2026.1213.0331">
+    <link rel="stylesheet" href="sister-apps.css?v=2026.1213.0331">
+    <link rel="preload" href="data/vocabulary.js?v=2026.1213.0331" as="script">
+    <link rel="preload" href="data/ipa_overrides.js?v=2026.1213.0331" as="script">
+    <link rel="preload" href="js/game_logic.js?v=2026.1213.0331" as="script">
 </head>
 
 <body>
@@ -345,10 +345,11 @@
             <div class="modal-content word-list-modal-content" onclick="event.stopPropagation()">
                 <div class="word-list-header">
                     <div class="word-list-heading">
-                        <h2 class="word-list-title">単語一覧</h2>
+                        <h2 class="word-list-title" id="wordListTitle">単語一覧</h2>
                         <div class="word-list-meta" id="wordListMeta">基礎 A2 ・ 0語</div>
                     </div>
                     <div class="word-list-header-actions">
+                        <button type="button" id="wordListCardReset" onclick="resetWordListCards()" hidden disabled>タップで確認</button>
                         <button type="button" class="word-list-header-btn" id="wordListSearchToggle"
                             onclick="toggleWordListSearch()" aria-label="単語を検索">
                             <span class="app-picto icon-search" aria-hidden="true"></span>
@@ -360,14 +361,16 @@
                 <div class="word-list-tabs" id="wordListLevelTabs" aria-label="単語一覧レベル"></div>
 
                 <div class="word-list-toolbar" id="wordListToolbar">
-                    <button type="button" class="word-list-toggle-btn" id="wordListMeaningToggle" onclick="toggleWordListMeaning()">
-                        和訳 <span id="wordListMeaningState">OFF</span>
-                    </button>
-                    <div class="word-list-sort" aria-label="並び替え">
-                        <span class="word-list-sort-label">並び替え</span>
-                        <button type="button" class="word-list-sort-btn active" data-sort="abc" onclick="setWordListSort('abc')">ABC順</button>
-                        <button type="button" class="word-list-sort-btn" data-sort="pos" onclick="setWordListSort('pos')">品詞順</button>
+                    <div class="word-list-directions" id="wordListDirections" role="group" aria-label="単語の表示方法">
+                        <button type="button" data-direction="en-ja" aria-pressed="true" onclick="setWordListCardMode(this.dataset.direction)">英→和</button>
+                        <button type="button" data-direction="ja-en" aria-pressed="false" onclick="setWordListCardMode(this.dataset.direction)">和→英</button>
+                        <button type="button" data-direction="both" aria-pressed="false" onclick="setWordListCardMode(this.dataset.direction)">両方表示</button>
                     </div>
+                    <select class="word-list-sort" id="wordListSort" aria-label="並び替え" onchange="setWordListSort(this.value)">
+                        <option value="abc">ABC順</option>
+                        <option value="pos">品詞順</option>
+                        <option value="shuffle">シャッフル</option>
+                    </select>
                 </div>
 
                 <div class="word-list-search-row" id="wordListSearchRow" style="display: none;">
@@ -379,13 +382,33 @@
                 <div class="word-list-filter-row" id="wordListFilterRow" aria-label="学習状態フィルター"></div>
 
                 <div class="word-list-grid-shell">
-                    <div class="word-list-grid" id="wordListGrid"></div>
-                    <div class="word-list-position" id="wordListPosition" aria-live="polite">A ・ 0 / 0</div>
-                    <button type="button" class="word-list-alpha-btn" id="wordListAlphaButton"
-                        onclick="toggleWordListAlphabet()" aria-expanded="false" aria-controls="wordListAlphabet">
-                        <span class="app-picto icon-list" aria-hidden="true"></span>
-                        <span>A–Z</span>
-                    </button>
+                    <div class="word-list-grid" id="wordListGrid" role="group" aria-label="単語"></div>
+                    <div class="word-list-footer">
+                        <div class="word-list-position" id="wordListPosition" aria-live="polite"></div>
+                        <button type="button" id="wordListSelection" class="word-list-selection" hidden onclick="dismissWordListSelection()">
+                            <span aria-live="polite"><strong id="wordListSelectedWord"></strong><small id="wordListSelectedStatus"></small></span>
+                            <span aria-hidden="true">×</span>
+                        </button>
+                        <nav class="word-list-pages" aria-label="単語一覧のページ">
+                            <button type="button" id="wordListPrev" aria-label="前のページ" onclick="changeWordListPage(wordListState.page - 1)"></button>
+                            <select id="wordListPage" aria-label="ページを選択" onchange="changeWordListPage(Number(this.value))"></select>
+                            <button type="button" id="wordListNext" aria-label="次のページ" onclick="changeWordListPage(wordListState.page + 1)"></button>
+                        </nav>
+                        <button type="button" class="word-list-weak-action" id="wordListWeakAction" hidden
+                            onclick="commitWordListWeak(event)" aria-describedby="wordListSelectedWord wordListSelectedStatus">
+                            <span id="wordListWeakLabel">苦手に追加</span>
+                            <small id="wordListWeakNote">不正解＋1</small>
+                        </button>
+                        <button type="button" class="word-list-alpha-btn" id="wordListAlphaButton"
+                            onclick="toggleWordListAlphabet()" aria-expanded="false" aria-controls="wordListAlphabet">
+                            <span class="app-picto icon-list" aria-hidden="true"></span>
+                            <span>A–Z</span>
+                        </button>
+                        <button type="button" class="word-list-alpha-btn" id="wordListReshuffle" aria-label="再シャッフル" onclick="setWordListSort('shuffle')" hidden>
+                            <span class="app-picto icon-refresh" aria-hidden="true"></span>
+                            <span>再シャッフル</span>
+                        </button>
+                    </div>
                     <div class="word-list-alphabet" id="wordListAlphabet" style="display: none;" aria-label="頭文字へ移動"></div>
                 </div>
             </div>
@@ -669,8 +692,8 @@
     </div>
 
     <!-- Import External Vocabulary Data -->
-    <script src="data/vocabulary.js?v=2026.1127.2101"></script>
-<script src="data/ipa_overrides.js?v=2026.1127.2101"></script>
+    <script src="data/vocabulary.js?v=2026.1213.0331"></script>
+<script src="data/ipa_overrides.js?v=2026.1213.0331"></script>
 
     <!-- Force Update Modal (Blocking) -->
     <div id="forceUpdateModal" class="modal-overlay"
@@ -1286,7 +1309,7 @@
     </div>
     </div>
 
-    <link rel="stylesheet" href="feedback.css?v=2026.1127.2101">
+    <link rel="stylesheet" href="feedback.css?v=2026.1213.0331">
     <div id="feedbackModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
         <section class="feedback-sheet">
             <div class="feedback-heading"><h2 id="feedbackTitle">ひとこと・改善案</h2><button id="feedbackClose" type="button" aria-label="閉じる">×</button></div>
@@ -1360,25 +1383,25 @@
             <p id="dailyStudyStorageStatus" class="daily-study-note" role="status"></p>
         </section>
     </div>
-    <script src="js/version.js?v=2026.1127.2101"></script>
-    <script src="js/update_manager.js?v=2026.1127.2101"></script>
-    <script src="js/config.js?v=2026.1127.2101"></script>
-    <script src="js/app_check_client.js?v=2026.1127.2101"></script>
-    <script src="data/announcements.js?v=2026.1127.2101"></script>
-    <script src="js/utils.js?v=2026.1127.2101"></script>
-    <script src="data/word-illustrations.js?v=2026.1127.2101"></script>
-    <script src="js/word_illustrations.js?v=2026.1127.2101"></script>
+    <script src="js/version.js?v=2026.1213.0331"></script>
+    <script src="js/update_manager.js?v=2026.1213.0331"></script>
+    <script src="js/config.js?v=2026.1213.0331"></script>
+    <script src="js/app_check_client.js?v=2026.1213.0331"></script>
+    <script src="data/announcements.js?v=2026.1213.0331"></script>
+    <script src="js/utils.js?v=2026.1213.0331"></script>
+    <script src="data/word-illustrations.js?v=2026.1213.0331"></script>
+    <script src="js/word_illustrations.js?v=2026.1213.0331"></script>
     <script src="scripts/qrcode.min.js"></script>
-    <script src="js/word_grouping.js?v=2026.1127.2101"></script>
-    <script src="js/my_wordbooks.js?v=2026.1127.2101"></script>
-    <script src="js/daily_study.js?v=2026.1127.2101"></script>
-    <script src="js/game_logic.js?v=2026.1127.2101"></script>
-    <script src="js/example_reading.js?v=2026.1127.2101"></script>
+    <script src="js/word_grouping.js?v=2026.1213.0331"></script>
+    <script src="js/my_wordbooks.js?v=2026.1213.0331"></script>
+    <script src="js/daily_study.js?v=2026.1213.0331"></script>
+    <script src="js/game_logic.js?v=2026.1213.0331"></script>
+    <script src="js/example_reading.js?v=2026.1213.0331"></script>
     <script src="js/example_reading_preview.js"></script>
-    <script src="js/ui_manager.js?v=2026.1127.2101"></script>
-    <script src="js/sister_apps.js?v=2026.1127.2101"></script>
-    <script src="js/feedback.js?v=2026.1127.2101"></script>
-    <script type="module" src="js/firebase_app_v2.js?v=2026.1127.2101"></script>
+    <script src="js/ui_manager.js?v=2026.1213.0331"></script>
+    <script src="js/sister_apps.js?v=2026.1213.0331"></script>
+    <script src="js/feedback.js?v=2026.1213.0331"></script>
+    <script type="module" src="js/firebase_app_v2.js?v=2026.1213.0331"></script>
     <div style="position: fixed; bottom: 5px; right: 5px; font-size: 10px; color: #ccc; z-index: 1000;"
         id="currentVersion">loading...</div>
     <script>

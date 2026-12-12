@@ -2607,7 +2607,7 @@ test('selection1900 の参照番号は意味カードに表示しない', async 
   await expect(page.locator('#meaningText')).not.toContainText('compulsory');
 });
 
-test('英単語一覧から検索して単語カードへ移動できる', async ({ page }) => {
+test('英単語一覧から検索してその場で和訳を確認できる', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('vocabGame_skipWelcome', 'true');
     localStorage.setItem('vocabGame_disableAutoUpdate', 'true');
@@ -2620,7 +2620,7 @@ test('英単語一覧から検索して単語カードへ移動できる', async
   await page.evaluate(() => window.openWordListModal());
   await expect(page.locator('#wordListModal')).toBeVisible();
   await expect(page.locator('#wordListGrid .word-list-card').first()).toBeVisible();
-  await expect(page.locator('#wordListMeaningState')).toHaveText('OFF');
+  await expect(page.getByRole('button', { name: '英→和' })).toHaveAttribute('aria-pressed', 'true');
 
   const desktopGeometry = await page.locator('#wordListGrid').evaluate((grid) => {
     const card = grid.querySelector('.word-list-card');
@@ -2645,9 +2645,9 @@ test('英単語一覧から検索して単語カードへ移動できる', async
 
   await page.locator('#wordListSearchToggle').click();
   await page.locator('#wordListSearchInput').fill('ability');
-  await expect(page.locator('#wordListGrid .word-list-card').first()).toContainText('ability');
-
-  await page.locator('#wordListGrid .word-list-card').first().click();
-  await expect(page.locator('#wordListModal')).toBeHidden();
-  await expect(page.locator('#vocabWord')).toContainText('ability');
+  const first = page.locator('#wordListGrid .word-list-card').first();
+  await expect(first).toHaveAccessibleName(/^ability 名$/);
+  await first.click();
+  await expect(page.locator('#wordListModal')).toBeVisible();
+  await expect(first).toHaveAccessibleName(/^能力 名$/);
 });
