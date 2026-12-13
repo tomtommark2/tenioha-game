@@ -154,6 +154,24 @@ test('今日の学習：スマホの白いボタンは無料の残量と有料�
     await expect(button.locator('#dailyStudyTimerValue')).toBeHidden();
 });
 
+test('今日の学習：プランが変わらない間は毎秒の単語帳ラベル再描画を省く', async ({ page }) => {
+    const label = page.locator('#illustrationTrialLabel');
+    for (const paid of [false, true, false]) {
+        await setPlan(page, paid);
+        await expect(label).toHaveText(paid ? 'すべての収録語を学習可能' : '固定100語を無料で学習');
+        const changes = await label.evaluate(element => {
+            const observer = new MutationObserver(() => {});
+            observer.observe(element, { childList: true, characterData: true, subtree: true });
+            updateTrialTimer();
+            updateTrialTimer();
+            const count = observer.takeRecords().length;
+            observer.disconnect();
+            return count;
+        });
+        expect(changes).toBe(0);
+    }
+});
+
 test('今日の学習：280〜1280pxで上段が重ならず、吹き出しでカードを動かさない', async ({ page }, testInfo) => {
     test.setTimeout(60000);
     expect(await page.locator('#trialTimerDisplay').evaluate(e => getComputedStyle(e, '::before').content)).toBe('none');

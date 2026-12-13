@@ -102,7 +102,8 @@
                 collection.set(key, { ...source, senses: [source], set: 'illustrated', __groupKey: key });
             });
         });
-        return [...collection.values()].sort((a, b) => a.word.localeCompare(b.word, 'en'));
+        const collator = new Intl.Collator('en');
+        return [...collection.values()].sort((a, b) => collator.compare(a.word, b.word));
     }
 
     function refreshPrevious(word, level, database) {
@@ -196,15 +197,25 @@
         window.selectWordbook('illustrated');
     }
 
+    // The manifest is loaded once. Keep the first match, including its original POS.
+    const illustrationKey = ({ level, word, pos }) => `${level}\u0000${word}\u0000${pos}`;
+    const illustrations = new Map();
+    for (const entry of window.WORD_ILLUSTRATIONS || []) {
+        const key = illustrationKey(entry);
+        if (!illustrations.has(key)) illustrations.set(key, entry);
+    }
+
     function find(word, level, database) {
         if (!word) return null;
         if (word.senses) {
-            return word.senses.map(sense => find(sense, sense.__sourceLevel || level, database)).find(Boolean) || null;
+            for (const sense of word.senses) {
+                const entry = find(sense, sense.__sourceLevel || level, database);
+                if (entry) return entry;
+            }
+            return null;
         }
         const identity = window.GameUtils.resolveWordIdentity(word, level, database);
-        return (window.WORD_ILLUSTRATIONS || []).find(entry =>
-            entry.level === identity.level && entry.word === identity.word && entry.pos === identity.pos
-        ) || null;
+        return illustrations.get(illustrationKey(identity)) || null;
     }
 
     function clear() {

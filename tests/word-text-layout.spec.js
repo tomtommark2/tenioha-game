@@ -163,6 +163,9 @@ test('単語表示：短い語の不要な縦スクロールをなくし、本�
 });
 
 test('単語表示：品詞は上部中央・単語は中央・復習理由は左上で切替えても動かない', async ({ page }, testInfo) => {
+    // Settle the reading controls before measuring the effect of the status toggle.
+    const readings = await page.evaluate(async () => (await ExampleReading.load(false, gameState.currentLevel)).length);
+    expect(readings).toBeGreaterThan(0);
     for (const width of [320, 390, 768, 769, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         for (const showWordButton of [true, false]) {

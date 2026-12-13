@@ -206,3 +206,26 @@ test('復習シャッフル：出題中の学習キーだけを除き、同じ�
   expect(await queue(page)).toEqual(['light', ...Array.from({ length: 9 }, (_, i) => 'word' + i)]);
   await expect(page.locator('.review-queue-more')).toHaveText('+2');
 });
+
+test('復習シャッフル：新規を3問挟んでも次の復習順を保ち、新規がなければ復習を続ける', async ({ page }) => {
+  await prepare(page);
+  await page.locator('#reviewQueueShuffleButton').click();
+  const shuffled = await queue(page);
+  const result = await page.evaluate(() => {
+    gameState.reviewMode = 'random';
+    gameState.mixCycleCounter = 5;
+    startLearningSession();
+    const draws = [];
+    for (let i = 0; i < 6; i++) {
+      draws.push(gameState.isReviewWord ? gameState.currentWord.word : null);
+      handleVocabCardClick();
+    }
+    gameState.mixCycleCounter = 7;
+    vocabulary = vocabulary.filter(word => gameState.wordStates[getWordKey(word, 'basic')] === 'weak');
+    gameState.decks = null;
+    showNextWord();
+    return { draws, fallback: gameState.isReviewWord && gameState.currentWord.word };
+  });
+  expect(result.draws).toEqual([shuffled[0], shuffled[1], null, null, null, shuffled[2]]);
+  expect(result.fallback).toBe(shuffled[3]);
+});

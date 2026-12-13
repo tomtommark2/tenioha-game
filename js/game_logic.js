@@ -78,21 +78,22 @@ function applyIpaOverrides(database, overrides) {
     Object.entries(overrides).forEach(([level, entries]) => {
         if (!Array.isArray(entries) || !Array.isArray(database[level])) return;
 
-        entries.forEach((override) => {
-            if (!override || !override.word || !override.ipa) return;
-
-            const targets = database[level].filter((word) => {
-                if (!word || word.word !== override.word) return false;
-                if (override.pos && (word.legacyKeyPos || word.pos) !== override.pos) return false;
-                if (override.meaning && word.meaning !== override.meaning) return false;
-                if (override.phrase && word.phrase !== override.phrase) return false;
-                return true;
-            });
-
-            targets.forEach((target) => {
-                target.ipa = override.ipa;
-            });
-        });
+        // Keep all senses of a spelling and apply overrides in their original order.
+        const bySpelling = new Map();
+        for (const word of database[level]) {
+            if (!word?.word) continue;
+            if (!bySpelling.has(word.word)) bySpelling.set(word.word, []);
+            bySpelling.get(word.word).push(word);
+        }
+        for (const override of entries) {
+            if (!override?.word || !override.ipa) continue;
+            for (const word of bySpelling.get(override.word) || []) {
+                if (override.pos && (word.legacyKeyPos || word.pos) !== override.pos) continue;
+                if (override.meaning && word.meaning !== override.meaning) continue;
+                if (override.phrase && word.phrase !== override.phrase) continue;
+                word.ipa = override.ipa;
+            }
+        }
     });
 }
 
@@ -224,7 +225,7 @@ function fitVocabWordText() {
         ? Math.max(24, Math.floor(42 * (availableWidth - 1) / widestToken * 10) / 10) : 42;
     text.style.fontSize = `${fontSize}px`;
     // Only extreme custom input needs horizontal scrolling; keep its first letter reachable.
-    const overflowing = tokens.some(token => token.getBoundingClientRect().width > availableWidth);
+    const overflowing = fontSize < 42 && tokens.some(token => token.getBoundingClientRect().width > availableWidth);
     const tall = text.getBoundingClientRect().height > 180;
     text.classList.toggle('word-text-overflow', overflowing);
     text.classList.toggle('word-text-tall', tall);
@@ -236,8 +237,9 @@ function fitVocabWordText() {
     const ipa = stack?.querySelector('.word-ipa');
     const sideHeight = Math.max(pos ? pos.getBoundingClientRect().height + 12 : 0,
         ipa ? ipa.getBoundingClientRect().height + parseFloat(getComputedStyle(ipa).marginTop) : 0);
+    const wordHeight = text.getBoundingClientRect().height;
     stack?.style.setProperty('--vocab-side-height', `${sideHeight}px`);
-    stack?.style.setProperty('--vocab-word-height', `${text.getBoundingClientRect().height}px`);
+    stack?.style.setProperty('--vocab-word-height', `${wordHeight}px`);
 }
 
 window.addEventListener('resize', scheduleVocabWordFit);
@@ -975,8 +977,9 @@ var lastPlanPremium = null;
 function refreshPlanAccess() {
     const premium = hasValidPremiumAccess();
     const changed = lastPlanPremium !== null && lastPlanPremium !== premium;
+    // Later changes refresh the labels through updateWordbookSelectionUI below.
+    if (lastPlanPremium === null) window.WordIllustrations.refreshAccessUI();
     lastPlanPremium = premium;
-    window.WordIllustrations.refreshAccessUI();
     if (!changed) return false;
     window.WordIllustrations.clear();
     window.WordIllustrations.resetPrevious();
@@ -1452,10 +1455,7 @@ function resolveReferencedVocabularyWord(word, level) {
             refWordText = parts[1];
         }
 
-        const refArray = vocabularyDatabase[refCategory];
-        const refWord = Array.isArray(refArray)
-            ? refArray.find(candidate => candidate.word === refWordText)
-            : null;
+        const refWord = window.GameUtils.findVocabularyWord(vocabularyDatabase, refCategory, refWordText);
         if (refWord) {
             processed = {
                 ...word,
@@ -2736,17 +2736,18 @@ function isWordAllowedByPOS(word, activeFilters = null) {
 }
 
 function getReviewQueueCandidatesAcrossLevels() {
+    const activeFilters = new Set(gameState.posFilters || []);
     if (gameState.currentLevel === 'my') {
         return vocabularyDatabase.my.flatMap((word, wordOrder) => {
             const key = getWordKey(word, 'my');
             const state = gameState.wordStates[key];
-            return ['weak', 'learned'].includes(state) && !isRetiredWordByKey(key) && isWordAllowedByPOS(word)
+            return ['weak', 'learned'].includes(state) && !isRetiredWordByKey(key) && isWordAllowedByPOS(word, activeFilters)
                 ? [{ word, key, state, queueOrder: 0, wordOrder }] : [];
         });
     }
-    const levels = gameState.activeReviewLevels || [];
+    // The illustrated book shares history but only reviews its own nouns.
+    const levels = gameState.currentLevel === 'illustrated' ? ['illustrated'] : gameState.activeReviewLevels || [];
     const activeRank = new Map(levels.map((level, index) => [level, index]));
-    const activeFilters = new Set(gameState.posFilters || []);
     const wordIndex = ensureReviewWordIndex();
     const out = [];
 
@@ -2759,14 +2760,9 @@ function getReviewQueueCandidatesAcrossLevels() {
         let selected = null;
         let selectedRank = Number.POSITIVE_INFINITY;
         entries.forEach(entry => {
-            if (!window.WordIllustrations.canUseWord(entry.word, entry.level, vocabularyDatabase)) return;
-            // This curated book reviews only its own nouns, using shared history.
-            if (gameState.currentLevel === 'illustrated') {
-                if (entry.level === 'illustrated') { selected = entry; selectedRank = 0; }
-                return;
-            }
             const rank = activeRank.get(entry.level);
             if (rank === undefined || rank >= selectedRank) return;
+            if (!window.WordIllustrations.canUseWord(entry.word, entry.level, vocabularyDatabase)) return;
             selected = entry;
             selectedRank = rank;
         });
@@ -3886,20 +3882,13 @@ function showNextWord(reviewSnapshot = null, afterAnswer = false) {
             // - reviewMode=off: new 100%
             reviewSnapshot = reviewSnapshot || buildReviewQueueSnapshot();
             const dueQueue = getDueReviewWordsPool(reviewSnapshot);
-            const newPool = getWordsByMode(mode);
-
-            let pickReview = false;
-            if (gameState.reviewMode === 'on') {
-                pickReview = (dueQueue.length > 0);
-            } else if (gameState.reviewMode === 'off') {
-                pickReview = false;
-            } else {
-                const cycle = gameState.mixCycleCounter % 10; // 0..9
-                const reviewSlot = cycle < 7;
-                pickReview = reviewSlot && dueQueue.length > 0;
-                if (!pickReview && newPool.length === 0 && dueQueue.length > 0) {
-                    pickReview = true;
-                }
+            const reviewOnly = gameState.reviewMode === 'on';
+            const canReview = gameState.reviewMode !== 'off' && dueQueue.length > 0;
+            let pickReview = canReview && (reviewOnly || gameState.mixCycleCounter % 10 < 7);
+            let newPool;
+            if (!reviewOnly && !pickReview) {
+                newPool = getWordsByMode(mode);
+                if (canReview && newPool.length === 0) pickReview = true;
             }
 
             if (pickReview) {
@@ -3913,7 +3902,7 @@ function showNextWord(reviewSnapshot = null, afterAnswer = false) {
                 gameState.currentQuestionReason = st === 'weak' ? 'due-weak' : 'due-learned';
                 gameState.mixCycleCounter = (gameState.mixCycleCounter + 1) % 10;
             } else {
-                if (gameState.reviewMode === 'on') {
+                if (reviewOnly) {
                     words = [];
                     gameState.isReviewWord = false;
                 } else {
@@ -4320,16 +4309,19 @@ function handleMeaningCardClick(e) {
 // FIX: Remove legacy function inside loop or whatever caused issues
 
 function checkLevelUp() {
-    const unlearnedCount = getWordsByMode('unlearned').length;
     const addWordsContainer = document.getElementById('addWordsContainer');
     if (!addWordsContainer) return;
+    if (buildLearningProgressSnapshot().stateCounts.unlearned > 0) {
+        addWordsContainer.style.display = 'none';
+        return;
+    }
 
     let maxSet = 0;
     if (vocabularyDatabase[gameState.currentLevel] && vocabularyDatabase[gameState.currentLevel].length > 0) {
         maxSet = Math.max(...vocabularyDatabase[gameState.currentLevel].map(v => v.set));
     }
 
-    if (unlearnedCount === 0 && gameState.vocabLevel < maxSet) {
+    if (gameState.vocabLevel < maxSet) {
         addWordsContainer.style.display = 'block';
     } else {
         addWordsContainer.style.display = 'none';

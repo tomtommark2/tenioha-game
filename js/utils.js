@@ -5,6 +5,7 @@
 
 const WORD_KEY_PREFIX = 'word-v2';
 const vocabularyLookupCache = new WeakMap();
+let jstDateFormatter;
 
 function getVocabularyLookup(vocabularyDatabase) {
     if (!vocabularyDatabase || typeof vocabularyDatabase !== 'object') return null;
@@ -174,6 +175,9 @@ function getCloudSaveLossReason(localData, cloudData, undoKeys = null) {
 
 window.GameUtils = {
     WORD_KEY_PREFIX,
+    findVocabularyWord(database, level, spelling) {
+        return getVocabularyLookup(database)?.get(level)?.get(spelling) || null;
+    },
     resolveWordIdentity,
     getWordKey,
     getLegacyWordKeys,
@@ -212,13 +216,13 @@ window.GameUtils = {
     // Get JST Date string YYYY-MM-DD
     getJSTDateString: function () {
         try {
-            const jstFormatter = new Intl.DateTimeFormat('en-CA', {
+            jstDateFormatter ??= new Intl.DateTimeFormat('en-CA', {
                 timeZone: 'Asia/Tokyo',
                 year: 'numeric',
                 month: '2-digit',
                 day: '2-digit'
             });
-            return jstFormatter.format(new Date());
+            return jstDateFormatter.format(new Date());
         } catch (e) {
             const d = new Date();
             return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

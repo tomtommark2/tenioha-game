@@ -44,8 +44,8 @@
                 oldKeys.add(utils.getWordKey(word, level, database));
                 utils.getLegacyWordKeys(word, level, database).forEach(key => oldKeys.add(key));
                 // Existing wordbook display resolves the first base entry's POS.
-                const referenced = database[identity.level]?.find(item => item.word === identity.word);
-                if (word.ref && referenced) {
+                const referenced = word.ref && utils.findVocabularyWord(database, identity.level, identity.word);
+                if (referenced) {
                     oldKeys.add(utils.getWordKey({ ...word, pos: referenced.pos }, level, database));
                 }
                 if (LEVELS.includes(level)) {
