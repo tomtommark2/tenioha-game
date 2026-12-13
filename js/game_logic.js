@@ -4750,8 +4750,9 @@ function updateReviewRankingSummary(serverData = null) {
 
     if (avatar) avatar.src = getReviewAvatarPath(myEntry?.avatarId || getReviewAvatarId());
     if (name) name.textContent = myEntry?.name || (isGuest ? ensureGuestPlayerName(rankingUser.uid) : playerName) || 'あなた';
-    if (weekPoints) weekPoints.textContent = `${serverData?.useLocalScore ? getReviewWeekPoints() : myEntry?.score ?? getReviewWeekPoints()}pt`;
-    if (todayPoints) todayPoints.textContent = `今日 ${getReviewTodayPoints()}pt`;
+    const score = serverData?.useLocalScore ? getReviewWeekPoints() : myEntry?.score ?? getReviewWeekPoints();
+    if (weekPoints) weekPoints.textContent = `${score.toLocaleString()}pt`;
+    if (todayPoints) todayPoints.textContent = `今日 ${getReviewTodayPoints().toLocaleString()}pt`;
     if (rank) rank.textContent = myEntry?.rank ? `${myEntry.rank}位` : '--位';
     if (guestNotice) guestNotice.style.display = isGuest ? 'flex' : 'none';
 }
@@ -4884,7 +4885,7 @@ async function loadRankingData(type, force = false) {
     if (retry) { retry.disabled = true; retry.textContent = '更新'; }
     if (pinned) pinned.style.display = 'none';
     if (cached) renderReviewLeaderboardData(cached, container, pinned, pinnedRow);
-    else container.innerHTML = '<div class="leaderboard-empty">ランキングを読み込んでいます</div>';
+    else container.replaceChildren();
     let timer;
     try {
         if (!window.fetchReviewLeaderboard) throw new Error('現在はランキングに接続できません。');
@@ -4956,10 +4957,13 @@ function renderReviewRankingItem(item) {
     const score = Number(item.score) || 0;
     return `
         <div class="ranking-item ${item.isMe ? 'is-me' : ''}">
-            <span class="rank-num ${isTop3 ? 'top3' : ''}">${rank}</span>
+            <span class="rank-num ${isTop3 ? 'top3' : ''}" data-rank="${rank}">${rank}</span>
             <img class="rank-avatar" src="${avatarPath}" alt="">
-            <span class="rank-name">${name}</span>
-            <span class="rank-score">${score.toLocaleString()}pt</span>
+            <div class="rank-player">
+                <span class="rank-name">${name}</span>
+                ${item.isMe ? '<span class="rank-self">あなた</span>' : ''}
+            </div>
+            <span class="rank-score">${score.toLocaleString()}<span>pt</span></span>
         </div>`;
 }
 

@@ -47,6 +47,69 @@ const open = page => page.evaluate(() => openLeaderboard());
 const saved = page => page.evaluate(() => JSON.stringify({ save: localStorage.getItem('vocabClickerSave'),
     states: gameState.wordStates, score: gameState.reviewScore, srs: gameState.srsData }));
 
+test('ランキング読込：小さい画面でも上位3人と自分の行を区別でき、編集から戻れる', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript(() => localStorage.setItem('vocabGame_playerName', 'Mika'));
+    await ready(page);
+    await page.evaluate(() => {
+        rankingTestAuth.currentUser = { uid: 'fixture-member', isAnonymous: false };
+        const results = ['Haru', 'Sora', 'Mika', 'Ren', 'Aoi', 'Yuki'].map((name, i) =>
+            ({ rank: i + 1, name, score: 100 - i, avatarId: 'hero', isMe: i === 2 }));
+        window.fetchReviewLeaderboard = async () => ({ results, me: results[2] });
+    });
+    await page.locator('#reviewRankButton').click();
+    const dialog = page.getByRole('dialog', { name: '今週のランキング' });
+    await expect(dialog.locator('.rank-num.top3')).toHaveText(['1', '2', '3']);
+    const colors = await dialog.locator('.rank-num.top3').evaluateAll(items =>
+        items.map(item => getComputedStyle(item).backgroundColor));
+    expect(new Set(colors).size).toBe(3);
+    await expect(dialog.locator('.ranking-item.is-me .rank-self')).toHaveText('あなた');
+    await expect(dialog.locator('.ranking-item').last()).toBeInViewport({ ratio: 1 });
+    await expect(dialog.locator('#reviewRankingMyRank')).toHaveText('3位');
+    await dialog.locator('#renameBtn').click();
+    await expect(dialog.locator('#reviewAvatarPicker')).toBeVisible();
+    await expect(dialog.locator('#leaderboardContent')).toBeHidden();
+    await dialog.locator('#cancelRenameBtn').click();
+    await expect(dialog.locator('#reviewRankingMyRank')).toHaveText('3位');
+    await expect(dialog.locator('#reviewRankingMyRank')).toBeVisible();
+});
+
+test('ランキング読込：長い一覧は一か所でスクロールし、圏外の自分の順位と閉じる操作を保つ', async ({ page }) => {
+    await ready(page);
+    await page.evaluate(() => {
+        rankingTestAuth.currentUser = { uid: 'fixture-0123', isAnonymous: true };
+        window.fetchReviewLeaderboard = async () => ({
+            results: Array.from({ length: 20 }, (_, i) => ({
+                rank: i + 1, name: 'ランキング参加者', score: 23456 - i, avatarId: 'dog'
+            })),
+            me: { rank: 1234, name: 'ゲスト0123', score: 1234, avatarId: 'cat' }
+        });
+    });
+    await open(page);
+    const dialog = page.getByRole('dialog', { name: '今週のランキング' });
+    await expect(dialog.locator('#reviewRankingPinnedRow .rank-num')).toHaveText('1234');
+    await expect(dialog.locator('#guestRankingNotice')).toBeVisible();
+    for (const [width, height] of [[280, 568], [320, 568], [390, 844], [568, 320], [1160, 800]]) {
+        await page.setViewportSize({ width, height });
+        const layout = await dialog.evaluate(el => {
+            const list = el.querySelector('#lb-list-top');
+            const edit = el.querySelector('#renameBtn');
+            return {
+                overflow: el.scrollWidth > el.clientWidth + 1,
+                nestedScroll: list.scrollHeight > list.clientHeight + 1,
+                wrapped: edit.offsetHeight > 24
+            };
+        });
+        expect(layout, width + 'px').toEqual({ overflow: false, nestedScroll: false, wrapped: false });
+        await dialog.evaluate(el => { el.scrollTop = el.scrollHeight; });
+        await expect(dialog.locator('#reviewRankingPinnedRow')).toBeInViewport({ ratio: 1 });
+        await expect(dialog.getByRole('button', { name: 'ランキングを閉じる' })).toBeInViewport({ ratio: 1 });
+    }
+    await dialog.getByRole('button', { name: 'ランキングを閉じる' }).click();
+    await open(page);
+    await expect(dialog.locator('#reviewRankingMyRank')).toBeInViewport({ ratio: 1 });
+});
+
 test('ランキング読込：App Checkヘッダーを添え、学習記録は変更しない', async ({ page }) => {
     await ready(page);
     const before = await saved(page);

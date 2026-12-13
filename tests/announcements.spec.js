@@ -55,6 +55,23 @@ test('お知らせは一覧で既読にせず、詳細の個別既読・再起�
   expect(await page.evaluate(key => ({ key, state: gameState.wordStates[key], srs: gameState.srsData[key], points: gameState.points }), saveBefore.key)).toEqual(saveBefore);
 });
 
+test('お知らせは前回分まで既読なら12月の更新だけを新着にする', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('vocabGame_lastReadAnnouncementId', '2026-11-07-update-roundup'));
+  await page.goto('/vocab_clicker_game.html');
+  await expect(page.locator('#announcementModal')).toBeHidden();
+  await page.locator('#announcementBtn').click();
+  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 1件');
+  const latest = page.locator('#announcementList details').first();
+  await expect(latest).toHaveAttribute('data-announcement-id', '2026-12-13-word-list-review');
+  await latest.locator('summary').click();
+  for (const text of ['20語', '英→和', '和→英', '両方表示', '苦手に追加', '不正解が1回', '5分・15分・30分', '復習タイミング', '今週のランキング', '管理メニュー']) {
+    await expect(latest.locator('.announcement-detail')).toContainText(text);
+  }
+  await expect(page.locator('#announcementReadStatus')).toHaveText('すべて既読です');
+  await page.reload();
+  await expect(page.locator('#announcementUnreadDot')).toBeHidden();
+});
+
 test('旧既読はその記事以前だけ移行し、未知ID・破損値でも動作する', async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('seeded')) {
@@ -64,10 +81,10 @@ test('旧既読はその記事以前だけ移行し、未知ID・破損値でも
   });
   await page.goto('/index.html');
   await page.locator('#announcementBtn').click();
-  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 4件');
+  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 5件');
   await page.reload();
   await page.locator('#announcementBtn').click();
-  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 4件');
+  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 5件');
   await page.evaluate(() => {
     localStorage.setItem('vocabGame_readAnnouncementIds_v1', '{broken');
     localStorage.setItem('vocabGame_lastReadAnnouncementId', 'removed-article');
@@ -141,8 +158,8 @@ test('お知らせは日付と見出しだけのコンパクトな一覧から�
     await page.locator('#announcementBtn').click();
     const first = page.locator('#announcementList details').first();
     await expect(first.locator('.announcement-detail')).toBeHidden();
-    await expect(first.locator('summary')).toContainText('2026-11-07');
-    await expect(first.locator('summary')).toContainText('最近のアップデートまとめ');
+    await expect(first.locator('summary')).toContainText('2026-12-13');
+    await expect(first.locator('summary')).toContainText('英単語一覧でカードをめくって復習');
     await expect(page.locator('.announcement-excerpt, .announcement-disclosure')).toHaveCount(0);
     expect((await first.boundingBox()).height).toBeLessThan(110);
     const entry = await page.locator('#announcementFeedbackBtn').boundingBox();
@@ -212,7 +229,7 @@ test('お知らせはマイ単語帳の無料利用と使い方を案内し、�
   await page.goto('/index.html');
   const before = await page.evaluate(() => JSON.stringify([gameState.myWordbooks, gameState.wordStates, gameState.srsData, gameState.currentLevel]));
   await page.locator('#announcementBtn').click();
-  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 4件');
+  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 5件');
   const first = page.locator('details[data-announcement-id="2026-10-04-my-wordbooks"]');
   await expect(first).toContainText('無料機能');
   await expect(first).not.toContainText('プレミアム機能');
@@ -222,13 +239,13 @@ test('お知らせはマイ単語帳の無料利用と使い方を案内し、�
   await expect(first).toContainText('「単語帳から選ぶ」→「マイ単語帳」');
   await expect(first).toContainText('「名前の変更・単語帳の削除」');
   await page.screenshot({ path: testInfo.outputPath('my-wordbooks-announcement.png') });
-  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 3件');
+  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 4件');
   await expect(page.locator('#announcementList')).not.toContainText('固定20語');
   await expect(page.locator('details[data-announcement-id="2026-09-11-illustrated-wordbook"]')).toHaveCount(0);
   await expect(page.locator('details[data-announcement-id="2026-07-17-review-ranking"] .announcement-read-label')).toHaveText('既読');
   expect(await page.evaluate(() => JSON.stringify([gameState.myWordbooks, gameState.wordStates, gameState.srsData, gameState.currentLevel]))).toBe(before);
   await page.reload();
   await page.locator('#announcementBtn').click();
-  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 3件');
+  await expect(page.locator('#announcementReadStatus')).toHaveText('未読 4件');
   await expect(first.locator('.announcement-read-label')).toHaveText('既読');
 });

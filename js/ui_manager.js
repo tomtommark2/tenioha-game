@@ -973,7 +973,10 @@ let leaderboardOpenSequence = 0;
 window.openLeaderboard = async function () {
     const sequence = ++leaderboardOpenSequence;
     const modal = document.getElementById('leaderboardModal');
-    if (modal) modal.style.display = 'flex';
+    if (modal) {
+        modal.style.display = 'flex';
+        modal.querySelector('.leaderboard-modal-content').scrollTop = 0;
+    }
     const content = document.getElementById('leaderboardContent');
     const loading = document.getElementById('lb-loading');
     const list = document.getElementById('lb-list-top');
@@ -981,7 +984,7 @@ window.openLeaderboard = async function () {
     const loginMessage = document.getElementById('loginRequiredMessage');
     if (content) content.style.display = 'block';
     if (loading) loading.style.display = 'block';
-    if (list) list.innerHTML = '<div class="leaderboard-empty">ランキングを読み込んでいます</div>';
+    if (list) list.replaceChildren();
     if (nameInput) nameInput.style.display = 'none';
     if (loginMessage) loginMessage.style.display = 'none';
 

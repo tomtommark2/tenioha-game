@@ -14,15 +14,15 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Poppins:wght@400;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=2026.1213.0331">
-    <link rel="stylesheet" href="example-reading.css?v=2026.1213.0331">
-    <link rel="stylesheet" href="wordbooks-m3e.css?v=2026.1213.0331">
-    <link rel="stylesheet" href="header-m3e.css?v=2026.1213.0331">
-    <link rel="stylesheet" href="daily-study.css?v=2026.1213.0331">
-    <link rel="stylesheet" href="sister-apps.css?v=2026.1213.0331">
-    <link rel="preload" href="data/vocabulary.js?v=2026.1213.0331" as="script">
-    <link rel="preload" href="data/ipa_overrides.js?v=2026.1213.0331" as="script">
-    <link rel="preload" href="js/game_logic.js?v=2026.1213.0331" as="script">
+    <link rel="stylesheet" href="style.css?v=2026.1213.1108">
+    <link rel="stylesheet" href="example-reading.css?v=2026.1213.1108">
+    <link rel="stylesheet" href="wordbooks-m3e.css?v=2026.1213.1108">
+    <link rel="stylesheet" href="header-m3e.css?v=2026.1213.1108">
+    <link rel="stylesheet" href="daily-study.css?v=2026.1213.1108">
+    <link rel="stylesheet" href="sister-apps.css?v=2026.1213.1108">
+    <link rel="preload" href="data/vocabulary.js?v=2026.1213.1108" as="script">
+    <link rel="preload" href="data/ipa_overrides.js?v=2026.1213.1108" as="script">
+    <link rel="preload" href="js/game_logic.js?v=2026.1213.1108" as="script">
 </head>
 
 <body>
@@ -692,8 +692,8 @@
     </div>
 
     <!-- Import External Vocabulary Data -->
-    <script src="data/vocabulary.js?v=2026.1213.0331"></script>
-<script src="data/ipa_overrides.js?v=2026.1213.0331"></script>
+    <script src="data/vocabulary.js?v=2026.1213.1108"></script>
+<script src="data/ipa_overrides.js?v=2026.1213.1108"></script>
 
     <!-- Force Update Modal (Blocking) -->
     <div id="forceUpdateModal" class="modal-overlay"
@@ -731,104 +731,85 @@
     </div>
 
     <!-- Management Menu Modal -->
-    <div id="helpModal" class="modal-overlay help-modal help-redesign"
-        style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.5); z-index: 10000; justify-content: center; align-items: center;">
-        <div class="modal-content help-modal-content"
-            role="dialog" aria-modal="true" aria-labelledby="helpModalTitle"
-            style="background: white; padding: 25px; border-radius: 15px; max-width: 90%; width: 450px; text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,0.3); position: relative;">
-            <button id="closeHelpModal" class="modal-close-btn" type="button" aria-label="管理メニューを閉じる"
-                onclick="document.getElementById('helpModal').style.display='none'">&times;</button>
-            <!-- Version Display (Top Left) -->
-            <div class="help-version-wrap">
-                <div class="help-version" id="helpVersionDisplay"></div>
+    <div id="helpModal" class="modal-overlay help-modal" style="display: none;">
+        <div class="modal-content help-modal-content" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+            <div class="help-top">
+                <div class="help-sheet-handle" aria-hidden="true"></div>
+                <div class="help-heading-row">
+                    <h2 class="help-heading" id="helpModalTitle">管理メニュー</h2>
+                    <button class="help-share-btn" type="button"
+                        onclick="document.getElementById('helpModal').style.display='none'; window.openShareModal()">
+                        <span class="app-picto icon-share" aria-hidden="true"></span>シェア
+                    </button>
+                    <button id="closeHelpModal" class="modal-close-btn" type="button" aria-label="管理メニューを閉じる"
+                        onclick="document.getElementById('helpModal').style.display='none'"></button>
+                </div>
             </div>
 
-            <!-- Share Button (Top Right, styled) -->
-            <button class="help-share-btn" type="button"
-                onclick="document.getElementById('helpModal').style.display='none'; window.openShareModal()">
-                🔗 シェア
-            </button>
-            <div class="help-sheet-handle" aria-hidden="true"></div>
-
-            <h2 class="help-heading" id="helpModalTitle">
-                管理メニュー
-            </h2>
-            <p class="help-subheading">必要な操作だけすぐ開く</p>
-
             <div class="help-list-container">
-                <button type="button" class="help-list-item help-account-card"
+                <button type="button" class="help-list-item help-account-card" aria-haspopup="dialog"
                     onclick="document.getElementById('helpModal').style.display='none'; openProfileModal();">
-                    <span id="headerProfileIcon" class="help-list-icon header-profile-icon help-profile-icon"
-                        title="アカウント" aria-hidden="true">
+                    <span id="headerProfileIcon" class="header-profile-icon help-profile-icon" aria-hidden="true">
                         <span id="headerProfileInitials" class="header-profile-initials"></span>
-                        <img id="headerProfileImage" class="header-profile-image" src="" alt="">
+                        <img id="headerProfileImage" class="header-profile-image" alt="">
                     </span>
                     <span class="help-list-copy">
                         <span class="help-list-title">アカウント</span>
-                        <span class="help-list-desc">ログイン・同期・購入状態を確認</span>
+                        <span class="help-list-desc">ログイン・同期・購入状況</span>
                     </span>
                 </button>
 
-                <button type="button" class="help-list-item help-premium-card"
+                <button type="button" class="help-list-item help-premium-card" aria-haspopup="dialog"
                     onclick="document.getElementById('helpModal').style.display='none'; openPurchaseModal();">
-                    <span class="help-list-icon app-picto icon-diamond" aria-hidden="true"></span>
+                    <span class="help-gem" aria-hidden="true"><span class="app-picto icon-diamond"></span></span>
                     <span class="help-list-copy">
-                        <span class="help-list-title">制限の解除</span>
-                        <span class="help-list-desc">タップして購入ページを表示</span>
+                        <span class="help-list-title">プレミアムプラン</span>
+                        <span class="help-list-desc">制限の解除・コード入力</span>
                     </span>
                 </button>
 
-                <button type="button" class="help-list-item help-command-item" onclick="forceUpdateApp()">
-                    <span class="help-list-icon app-picto icon-refresh" aria-hidden="true"></span>
-                    <span class="help-list-copy">
-                        <span class="help-list-title">更新を確認</span>
-                        <span class="help-list-desc">表示が古い時に最新版へ更新</span>
-                    </span>
-                </button>
-
-                <button type="button" class="help-list-item help-command-item"
-                    onclick="document.getElementById('helpModal').style.display='none'; window.openInstallGuide();">
-                    <span class="help-list-icon app-picto icon-phone" aria-hidden="true"></span>
-                    <span class="help-list-copy">
-                        <span class="help-list-title">アプリとして使う</span>
-                        <span class="help-list-desc">この端末に合った追加方法を確認</span>
-                    </span>
-                </button>
-
-                <button type="button" class="help-list-item help-command-item" onclick="location.href='mailto:tenioha.eng@gmail.com'">
-                    <span class="help-list-icon app-picto icon-mail" aria-hidden="true"></span>
-                    <span class="help-list-copy">
-                        <span class="help-list-title">お問い合わせ</span>
-                        <span class="help-list-desc">質問・バグ報告をメール送信</span>
-                    </span>
-                </button>
-
-                <a class="help-list-item help-command-item help-note-command"
-                    href="https://note.com/tenioha_eng/n/n5918d72138bd?sub_rt=share_pb" target="_blank" rel="noopener">
-                    <span class="help-list-icon app-picto icon-help-circle" aria-hidden="true"></span>
-                    <span class="help-list-copy">
-                        <span class="help-list-title">使い方を確認</span>
-                        <span class="help-list-desc">詳しい使い方はこちら（Note）</span>
-                    </span>
-                </a>
-            </div>
-            <div class="help-related-apps" aria-label="関連アプリ">
-                <div class="help-related-title">関連アプリ</div>
-                <div class="help-related-links">
-                    <button type="button" onclick="window.open('https://phrasalverbapp-d5fa7.web.app/index.html', '_blank', 'noopener')">
-                        <span class="app-picto icon-book" aria-hidden="true"></span>
-                        <span>動く！図鑑</span>
+                <div class="help-commands">
+                    <button type="button" class="help-list-item help-command-item"
+                        onclick="document.getElementById('helpModal').style.display='none'; window.openInstallGuide();">
+                        <span class="app-picto icon-phone" aria-hidden="true"></span>
+                        アプリとして使う
                     </button>
-                    <button type="button" onclick="window.open('https://grammar-zukan.web.app', '_blank', 'noopener')">
-                        <span class="app-picto icon-book" aria-hidden="true"></span>
-                        <span>英文図解</span>
+                    <button type="button" class="help-list-item help-command-item" onclick="forceUpdateApp()">
+                        <span class="app-picto icon-refresh" aria-hidden="true"></span>
+                        更新を確認
+                        <span class="help-version" id="helpVersionDisplay"></span>
                     </button>
-                    <button type="button" onclick="window.open('https://tomtommark2.github.io/tenioha-products/', '_blank', 'noopener')">
-                        <span class="app-picto icon-products-grid" aria-hidden="true"></span>
-                        <span>Products</span>
-                    </button>
+                    <a class="help-list-item help-command-item help-note-command"
+                        href="https://note.com/tenioha_eng/n/n5918d72138bd?sub_rt=share_pb" target="_blank" rel="noopener">
+                        <span class="help-guide-icon" aria-hidden="true"></span>
+                        使い方を確認
+                        <span class="help-destination">note</span>
+                    </a>
+                    <a class="help-list-item help-command-item" href="mailto:tenioha.eng@gmail.com">
+                        <span class="app-picto icon-mail" aria-hidden="true"></span>
+                        お問い合わせ
+                        <span class="help-destination">メール</span>
+                    </a>
                 </div>
             </div>
+
+            <nav class="help-related-apps" aria-labelledby="helpRelatedTitle">
+                <h3 class="help-related-title" id="helpRelatedTitle">関連アプリ</h3>
+                <div class="help-related-links">
+                    <a href="https://phrasalverbapp-d5fa7.web.app/index.html" target="_blank" rel="noopener">
+                        <img src="assets/sister-apps/dictionary-icon.png" loading="lazy" width="32" height="32" alt="">
+                        動く！図鑑
+                    </a>
+                    <a href="https://grammar-zukan.web.app" target="_blank" rel="noopener">
+                        <img src="assets/sister-apps/sentence-icon.png" loading="lazy" width="32" height="32" alt="">
+                        英文図解
+                    </a>
+                    <a href="https://tomtommark2.github.io/tenioha-products/" target="_blank" rel="noopener">
+                        <span class="help-products-icon" aria-hidden="true"></span>
+                        Products
+                    </a>
+                </div>
+            </nav>
         </div>
     </div>
 
@@ -1081,19 +1062,11 @@
 
     <!-- Leaderboard Modal -->
     <div id="leaderboardModal" class="modal-overlay leaderboard-modal" style="display: none;">
-        <div class="modal-content leaderboard-modal-content">
-            <button type="button" class="modal-close-btn leaderboard-close-btn" onclick="closeLeaderboard()"
-                aria-label="ランキングを閉じる">&times;</button>
-
-            <button id="renameBtn" class="subtle-action-btn leaderboard-rename-btn" onclick="renamePlayer()"
-                style="display: none;">
-                プロフィール編集
-            </button>
-
-            <div class="leaderboard-hero">
-                <div class="leaderboard-kicker">Review score</div>
-                <h2 class="leaderboard-title">今週のランキング</h2>
-                <p id="leaderboardWeekLabel" class="leaderboard-subtitle">月曜日から今日まで</p>
+        <div class="modal-content leaderboard-modal-content" role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle">
+            <div class="leaderboard-heading">
+                <h2 id="leaderboardTitle" class="leaderboard-title">今週のランキング</h2>
+                <button type="button" class="modal-close-btn" onclick="closeLeaderboard()"
+                    aria-label="ランキングを閉じる"></button>
             </div>
 
             <div id="loginRequiredMessage" class="leaderboard-state-card" style="display: none;">
@@ -1121,7 +1094,7 @@
                     <button class="review-avatar-option" type="button" data-avatar-id="cat" onclick="selectReviewAvatar('cat')" aria-pressed="false"><img src="assets/avatars/avatar-cat.png" alt="猫"></button>
                 </div>
                 <input class="soft-input leaderboard-name-input" type="text" id="playerNameInput"
-                    placeholder="ニックネーム" maxlength="8">
+                    aria-label="ニックネーム" placeholder="ニックネーム" maxlength="8">
                 <div class="leaderboard-name-actions">
                     <button id="registerNameBtn" class="primary-action-btn" onclick="registerName()">登録して参加</button>
                     <button id="cancelRenameBtn" class="secondary-action-btn" onclick="cancelRename()"
@@ -1130,37 +1103,38 @@
             </div>
 
             <div id="leaderboardContent" class="leaderboard-content" style="display: none;">
-                <div class="review-ranking-summary">
-                    <img id="reviewRankingMyAvatar" class="review-ranking-summary-avatar" src="assets/avatars/avatar-hero.png" alt="選択中のアバター">
-                    <div class="review-ranking-summary-copy">
-                        <strong id="reviewRankingMyName">あなた</strong>
-                        <span>今週の復習スコア</span>
+                <div class="leaderboard-personal">
+                    <div class="review-ranking-summary" role="group" aria-label="あなたの今週の復習スコア">
+                        <div class="review-ranking-identity">
+                            <img id="reviewRankingMyAvatar" class="review-ranking-summary-avatar" src="assets/avatars/avatar-hero.png" alt="">
+                            <div class="review-ranking-summary-copy">
+                                <strong id="reviewRankingMyName">あなた</strong>
+                                <button id="renameBtn" class="leaderboard-rename-btn" type="button"
+                                    onclick="renamePlayer()" style="display: none;">プロフィール編集</button>
+                            </div>
+                        </div>
+                        <div class="review-ranking-summary-values">
+                            <strong id="reviewRankingWeekPoints">0pt</strong>
+                            <span id="reviewRankingTodayPoints">今日 0pt</span>
+                        </div>
+                        <strong id="reviewRankingMyRank" class="review-ranking-summary-rank">--位</strong>
                     </div>
-                    <div class="review-ranking-summary-values">
-                        <strong id="reviewRankingWeekPoints">0pt</strong>
-                        <span id="reviewRankingTodayPoints">今日 0pt</span>
-                    </div>
-                    <div id="reviewRankingMyRank" class="review-ranking-summary-rank">--位</div>
-                </div>
 
-                <div id="guestRankingNotice" class="guest-ranking-notice" style="display:none;">
-                    <div class="guest-ranking-notice-copy">
-                        <strong>ゲスト参加中</strong>
-                        <span>Google連携で、この順位を保存できます。</span>
+                    <div id="guestRankingNotice" class="guest-ranking-notice" style="display:none;">
+                        <span>ゲスト参加中</span>
+                        <button type="button" onclick="loginWithGoogle()">Googleで順位を保存</button>
                     </div>
-                    <button type="button" onclick="loginWithGoogle()">順位を保存</button>
                 </div>
 
                 <div class="leaderboard-refresh-row">
-                    <span id="reviewRankingStatus" role="status" aria-live="polite"></span>
-                    <button id="reviewRankingRetry" type="button" class="subtle-action-btn"
-                        onclick="loadRankingData('top', true)">更新</button>
+                    <div class="leaderboard-meta">
+                        <span id="reviewRankingStatus" role="status" aria-live="polite"></span>
+                        <span class="leaderboard-period">復習スコア<span id="leaderboardWeekLabel">月曜日から今日まで</span></span>
+                    </div>
+                    <button id="reviewRankingRetry" type="button" onclick="loadRankingData('top', true)">更新</button>
                 </div>
-                <div id="lb-loading" class="leaderboard-loading">読み込み中...</div>
-
-                <div id="lb-list-top" class="ranking-list">
-                    <div class="leaderboard-empty">ランキングを読み込んでいます</div>
-                </div>
+                <div id="lb-loading" class="leaderboard-empty ranking-list" role="status">ランキングを読み込んでいます</div>
+                <div id="lb-list-top" class="ranking-list"></div>
                 <div id="reviewRankingPinned" class="review-ranking-pinned" style="display:none;">
                     <div class="review-ranking-pinned-label">あなたの順位</div>
                     <div id="reviewRankingPinnedRow"></div>
@@ -1309,7 +1283,7 @@
     </div>
     </div>
 
-    <link rel="stylesheet" href="feedback.css?v=2026.1213.0331">
+    <link rel="stylesheet" href="feedback.css?v=2026.1213.1108">
     <div id="feedbackModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
         <section class="feedback-sheet">
             <div class="feedback-heading"><h2 id="feedbackTitle">ひとこと・改善案</h2><button id="feedbackClose" type="button" aria-label="閉じる">×</button></div>
@@ -1383,25 +1357,25 @@
             <p id="dailyStudyStorageStatus" class="daily-study-note" role="status"></p>
         </section>
     </div>
-    <script src="js/version.js?v=2026.1213.0331"></script>
-    <script src="js/update_manager.js?v=2026.1213.0331"></script>
-    <script src="js/config.js?v=2026.1213.0331"></script>
-    <script src="js/app_check_client.js?v=2026.1213.0331"></script>
-    <script src="data/announcements.js?v=2026.1213.0331"></script>
-    <script src="js/utils.js?v=2026.1213.0331"></script>
-    <script src="data/word-illustrations.js?v=2026.1213.0331"></script>
-    <script src="js/word_illustrations.js?v=2026.1213.0331"></script>
+    <script src="js/version.js?v=2026.1213.1108"></script>
+    <script src="js/update_manager.js?v=2026.1213.1108"></script>
+    <script src="js/config.js?v=2026.1213.1108"></script>
+    <script src="js/app_check_client.js?v=2026.1213.1108"></script>
+    <script src="data/announcements.js?v=2026.1213.1108"></script>
+    <script src="js/utils.js?v=2026.1213.1108"></script>
+    <script src="data/word-illustrations.js?v=2026.1213.1108"></script>
+    <script src="js/word_illustrations.js?v=2026.1213.1108"></script>
     <script src="scripts/qrcode.min.js"></script>
-    <script src="js/word_grouping.js?v=2026.1213.0331"></script>
-    <script src="js/my_wordbooks.js?v=2026.1213.0331"></script>
-    <script src="js/daily_study.js?v=2026.1213.0331"></script>
-    <script src="js/game_logic.js?v=2026.1213.0331"></script>
-    <script src="js/example_reading.js?v=2026.1213.0331"></script>
+    <script src="js/word_grouping.js?v=2026.1213.1108"></script>
+    <script src="js/my_wordbooks.js?v=2026.1213.1108"></script>
+    <script src="js/daily_study.js?v=2026.1213.1108"></script>
+    <script src="js/game_logic.js?v=2026.1213.1108"></script>
+    <script src="js/example_reading.js?v=2026.1213.1108"></script>
     <script src="js/example_reading_preview.js"></script>
-    <script src="js/ui_manager.js?v=2026.1213.0331"></script>
-    <script src="js/sister_apps.js?v=2026.1213.0331"></script>
-    <script src="js/feedback.js?v=2026.1213.0331"></script>
-    <script type="module" src="js/firebase_app_v2.js?v=2026.1213.0331"></script>
+    <script src="js/ui_manager.js?v=2026.1213.1108"></script>
+    <script src="js/sister_apps.js?v=2026.1213.1108"></script>
+    <script src="js/feedback.js?v=2026.1213.1108"></script>
+    <script type="module" src="js/firebase_app_v2.js?v=2026.1213.1108"></script>
     <div style="position: fixed; bottom: 5px; right: 5px; font-size: 10px; color: #ccc; z-index: 1000;"
         id="currentVersion">loading...</div>
     <script>
