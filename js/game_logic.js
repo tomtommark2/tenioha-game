@@ -919,20 +919,24 @@ function updateTrialUI() {
     const timerDisplay = document.getElementById('trialTimerDisplay');
     if (!timerDisplay) return;
 
-    if (trialState.unlocked) {
-        timerDisplay.style.display = 'none';
-        return;
+    const trialRow = document.getElementById('dailyStudyTrial');
+    if (timerDisplay.hidden !== trialState.unlocked) {
+        timerDisplay.hidden = trialState.unlocked;
+        if (trialRow) trialRow.hidden = trialState.unlocked;
     }
-
-    timerDisplay.style.display = 'block';
+    if (trialState.unlocked) return;
 
     const remaining = Math.max(0, TRIAL_CONFIG.LIMIT_SECONDS - Math.floor(trialState.playTimeSeconds));
     const m = Math.floor(remaining / 60);
     const s = Math.floor(remaining % 60);
 
     // Format mm:ss
-    timerDisplay.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    timerDisplay.setAttribute('aria-label', `無料版の残り時間 ${timerDisplay.textContent}`);
+    const time = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    const remainingLabel = document.getElementById('dailyStudyRemaining');
+    if (remainingLabel && remainingLabel.textContent !== time) remainingLabel.textContent = time;
+    if (timerDisplay.textContent === time) return;
+    timerDisplay.textContent = time;
+    timerDisplay.setAttribute('aria-label', `無料版の残り時間 ${time}`);
 
     // Warning color if low
     if (remaining < 60) {
@@ -1840,6 +1844,14 @@ window.toggleDueOnlyMode = function (event) {
     window.setReviewMode(order[(order.indexOf(cur) + 1) % order.length]);
 };
 
+window.changeInlineReviewMode = function (mode) {
+    // A native picker can change the selection without a click (keyboard or iOS).
+    if (reviewRecommendationPending || document.getElementById('reviewRecommendation')?.style.display === 'flex') {
+        window.dismissReviewRecommendation(false);
+    }
+    window.setReviewMode(mode);
+};
+
 window.setReviewMode = function (mode, preserveAll = false) {
     if (!['off', 'random', 'on'].includes(mode)) return;
     if (gameState.currentMode === 'all' && !preserveAll) gameState.currentMode = 'unlearned';
@@ -2685,7 +2697,7 @@ function isRetiredWordByKey(key) {
 }
 
 var reviewWordIndexByKey = null;
-const renderedReviewSnapshots = new WeakSet();
+const renderedReviewSnapshots = new WeakMap();
 const KNOWN_POS_VALUES = new Set(['名', '動', '形', '副', '助', '前', '接', '代']);
 
 function invalidateReviewWordIndex() {
@@ -2908,6 +2920,13 @@ function applyReviewQueueShuffleOrder(items) {
     return ordered;
 }
 
+function getDisplayedReviewKey() {
+    const word = gameState.currentWord;
+    return gameState.isReviewWord && word
+        ? getWordKeySafe(word, word.__sourceLevel || gameState.currentLevel)
+        : null;
+}
+
 function showReviewShuffleStatus(message) {
     const statuses = document.querySelectorAll('#reviewShuffleStatus, #studyModeShuffleStatus');
     if (statuses.length === 0) return;
@@ -2925,9 +2944,7 @@ window.shuffleReviewQueue = function (event) {
     if (event) event.stopPropagation();
     const snapshot = buildReviewQueueSnapshot();
     const dueWords = snapshot.dueWords;
-    const currentKey = gameState.isReviewWord && gameState.currentWord
-        ? getWordKeySafe(gameState.currentWord, gameState.currentWord.__sourceLevel || gameState.currentLevel)
-        : null;
+    const currentKey = getDisplayedReviewKey();
     const pinnedWord = currentKey
         ? dueWords.find(word => getWordKeySafe(word, word.__sourceLevel || gameState.currentLevel) === currentKey)
         : null;
@@ -3019,9 +3036,9 @@ function triggerReviewChipPop(wordText, isFail = false) {
     gameState.pendingQueuePop = { text: wordText, kind: isFail ? 'fail' : 'success' };
 }
 
-function flashReviewQueueDecrease(total) {
+function flashReviewQueueDecrease() {
     const badge = document.getElementById('dueCountBadge');
-    const label = document.getElementById('reviewProgressLabel');
+    const label = document.getElementById('reviewDueCount');
     if (badge) {
         badge.animate([
             { transform: 'scale(1)', filter: 'brightness(1)' },
@@ -3030,29 +3047,66 @@ function flashReviewQueueDecrease(total) {
         ], { duration: 260, easing: 'ease-out' });
     }
     if (label) {
-        const prev = label.textContent;
-        label.textContent = `復習キュー ${total}件 ✓`;
-        label.style.color = '#2e7d32';
-        setTimeout(() => {
-            label.textContent = `復習キュー ${total}件`;
-            label.style.color = '#555';
-        }, 550);
+        label.animate([{ color: '#23855c' }, {}], { duration: 500 });
     }
+}
+
+// updateDisplay can render a snapshot before showNextWord picks the question.
+// Only the upcoming list and shuffle availability depend on that pick.
+function renderUpcomingReviews(snapshot) {
+    const list = document.getElementById('reviewQueuePreview');
+    if (!list) return;
+    const currentKey = getDisplayedReviewKey();
+    if (renderedReviewSnapshots.get(snapshot) === currentKey) return;
+    renderedReviewSnapshots.set(snapshot, currentKey);
+    const { dueWords } = snapshot;
+    const currentIndex = currentKey ? dueWords.findIndex(word =>
+        getWordKeySafe(word, word.__sourceLevel || gameState.currentLevel) === currentKey
+    ) : -1;
+    const remaining = dueWords.length - (currentIndex < 0 ? 0 : 1);
+    document.querySelectorAll('#reviewQueueShuffleButton, #studyModeShuffleButton').forEach(button => {
+        button.disabled = remaining < 2;
+        button.classList.toggle('is-active', gameState.reviewQueueWasShuffled && dueWords.length > 0);
+        button.title = button.disabled
+            ? 'シャッフルするには、残りの復習が2語以上必要です'
+            : '復習キューの残り順をシャッフルして、この端末に保存する';
+    });
+
+    const items = document.createDocumentFragment();
+    function append(text, className) {
+        const item = document.createElement('span');
+        item.className = className;
+        item.textContent = text;
+        items.appendChild(item);
+    }
+    if (remaining === 0) {
+        append(dueWords.length ? 'これが最後の1語です' : '今、復習する単語はありません', 'review-queue-empty');
+    } else {
+        const followsQueue = gameState.currentMode === 'unlearned' && gameState.reviewMode !== 'off' && !gameState.randomMode;
+        append(followsQueue ? '次の復習' : '復習待ち', 'review-queue-caption');
+        let shown = 0;
+        for (let i = 0; i < dueWords.length && shown < 10; i++) {
+            if (i === currentIndex) continue;
+            append(dueWords[i].word, shown === 0 ? 'review-queue-chip is-head' : 'review-queue-chip');
+            shown++;
+        }
+        if (remaining > shown) append('+' + (remaining - shown), 'review-queue-more');
+    }
+    list.replaceChildren(items);
+    list.scrollLeft = 0;
 }
 
 function updateReviewProgressUI(snapshot = null) {
     const wrap = document.getElementById('reviewProgressWrap');
     const list = document.getElementById('reviewQueuePreview');
-    const label = document.getElementById('reviewProgressLabel');
+    const label = document.getElementById('reviewDueCount');
     const mode = document.getElementById('reviewModeInlineLabel');
     const modeModal = document.getElementById('dueOnlyModeLabelModal');
     const modeDescription = document.getElementById('reviewModeDescription');
     const tomorrowForecast = document.getElementById('reviewTomorrowForecast');
-    const shuffleButtons = document.querySelectorAll('#reviewQueueShuffleButton, #studyModeShuffleButton');
     if (!wrap || !list || !label) return;
 
     const reviewSnapshot = snapshot || buildReviewQueueSnapshot();
-    renderedReviewSnapshots.add(reviewSnapshot);
     const dueWords = reviewSnapshot.dueWords;
     const stats = reviewSnapshot.stats;
     const total = dueWords.length;
@@ -3062,27 +3116,19 @@ function updateReviewProgressUI(snapshot = null) {
     const newHeadKey = total > 0
         ? getWordKeySafe(dueWords[0], dueWords[0].__sourceLevel || gameState.currentLevel)
         : null;
-    const oldHeadKey = gameState.lastReviewQueueHeadKey;
 
     const modeMap = {
-        on: { text: '復習だけ', description: '復習キューの単語だけを出題します。', color: '#b42318', bg: '#fff1f1', border: '#fecaca' },
-        random: { text: '新規＋復習', description: '復習を優先し、新しい単語もまぜて出題します。', color: '#a16207', bg: '#fffbeb', border: '#fde68a' },
-        off: { text: '新規だけ', description: '未学習では新しい単語だけを出題します。', color: '#475467', bg: '#f3f4f6', border: '#d1d5db' }
+        on: { text: '復習だけ', description: '復習キューの単語だけを出題します。', color: '#b42318' },
+        random: { text: '新規＋復習', description: '復習を優先し、新しい単語もまぜて出題します。', color: '#a16207' },
+        off: { text: '新規だけ', description: '未学習では新しい単語だけを出題します。', color: '#475467' }
     };
     const isMyAll = gameState.currentLevel === 'my' && gameState.currentMode === 'all' && gameState.reviewMode !== 'on';
     const m = isMyAll ? { ...modeMap.off, text: '単語帳の全語', description: 'このマイ単語帳の全語を、得意・完璧も含めて練習します。出題バランスを選ぶと通常の出題へ戻ります。' }
         : (modeMap[gameState.reviewMode] || modeMap.random);
-    const modeText = m.text;
-    const modeColor = m.color;
-    if (mode) {
-        mode.textContent = modeText;
-        mode.style.color = modeColor;
-        mode.style.background = m.bg;
-        mode.style.borderColor = m.border;
-    }
+    if (mode) mode.value = isMyAll ? 'all' : (modeMap[gameState.reviewMode] ? gameState.reviewMode : 'random');
     if (modeModal) {
-        modeModal.textContent = modeText;
-        modeModal.style.color = modeColor;
+        modeModal.textContent = m.text;
+        modeModal.style.color = m.color;
     }
     if (modeDescription) modeDescription.textContent = m.description;
     document.querySelectorAll('[data-review-mode-option]').forEach(button => {
@@ -3091,56 +3137,18 @@ function updateReviewProgressUI(snapshot = null) {
         button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
-    label.textContent = `復習キュー ${total}件`;
-    if (tomorrowForecast) tomorrowForecast.textContent = `（明日${stats.dueTomorrow}件）`;
-    if (shuffleButtons.length > 0) {
-        const currentKey = gameState.isReviewWord && gameState.currentWord
-            ? getWordKeySafe(gameState.currentWord, gameState.currentWord.__sourceLevel || gameState.currentLevel)
-            : null;
-        const currentIsInQueue = currentKey && dueWords.some(word => (
-            getWordKeySafe(word, word.__sourceLevel || gameState.currentLevel) === currentKey
-        ));
-        const movableCount = total - (currentIsInQueue ? 1 : 0);
-        shuffleButtons.forEach(shuffleButton => {
-            shuffleButton.disabled = movableCount < 2;
-            shuffleButton.classList.toggle('is-active', gameState.reviewQueueWasShuffled && total > 0);
-            shuffleButton.title = shuffleButton.disabled
-                ? 'シャッフルするには、残りの復習が2件以上必要です'
-                : '復習キューの残り順をシャッフルして、この端末に保存する';
-        });
-    }
+    label.textContent = total;
+    if (tomorrowForecast) tomorrowForecast.textContent = '明日 ' + stats.dueTomorrow + '語';
+    renderUpcomingReviews(reviewSnapshot);
     updateReviewScoreSummary();
-
-    const preview = dueWords.slice(0, 10);
-    list.innerHTML = '';
-    preview.forEach((w, i) => {
-        const chip = document.createElement('span');
-        chip.textContent = w.word;
-        chip.className = 'review-queue-chip';
-        if (i === 0) {
-            chip.classList.add('is-head');
-        }
-        list.appendChild(chip);
-    });
-    if (total > 10) {
-        const more = document.createElement('span');
-        more.textContent = `+${total - 10}`;
-        more.className = 'review-queue-more';
-        list.appendChild(more);
-    }
-
-    const isOn = gameState.reviewMode === 'on';
-    wrap.style.display = total > 0 || isOn || stats.dueTomorrow > 0 ? 'block' : 'none';
-    if (total === 0 && isOn) {
-        list.innerHTML = '<span class="review-queue-empty">今、復習する単語はありません</span>';
-    }
+    wrap.style.display = total > 0 || gameState.reviewMode === 'on' || stats.dueTomorrow > 0 ? 'block' : 'none';
 
     // Keep head snapshot for debug/consistency checks
     gameState.lastReviewQueueHeadKey = newHeadKey;
     gameState.lastReviewQueueCount = total;
 
     if (total < prevCount) {
-        flashReviewQueueDecrease(total);
+        flashReviewQueueDecrease();
     }
 
     // Play pending pop after render (currently disabled)
@@ -3980,9 +3988,8 @@ function showNextWord(reviewSnapshot = null, afterAnswer = false) {
     if (words.length === 0) {
         if (offerPracticeAgain) gameState.currentWord = null;
         showNoWordsMessage(offerPracticeAgain);
-        if (!reviewSnapshot || !renderedReviewSnapshots.has(reviewSnapshot)) {
-            updateReviewProgressUI(reviewSnapshot || buildReviewQueueSnapshot());
-        }
+        if (reviewSnapshot && renderedReviewSnapshots.has(reviewSnapshot)) renderUpcomingReviews(reviewSnapshot);
+        else updateReviewProgressUI(reviewSnapshot);
         return;
     }
 
@@ -4025,9 +4032,8 @@ function showNextWord(reviewSnapshot = null, afterAnswer = false) {
 
     checkLevelUp();
     // Keep preview aligned with the next actual pick
-    if (!reviewSnapshot || !renderedReviewSnapshots.has(reviewSnapshot)) {
-        updateReviewProgressUI(reviewSnapshot || buildReviewQueueSnapshot());
-    }
+    if (reviewSnapshot && renderedReviewSnapshots.has(reviewSnapshot)) renderUpcomingReviews(reviewSnapshot);
+    else updateReviewProgressUI(reviewSnapshot);
 }
 
 // NEW: Function to show a SPECIFIC word (for Undo/Restore)

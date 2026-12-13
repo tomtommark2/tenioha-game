@@ -254,7 +254,7 @@ test('初回カード案内：復習球の上余白を詰め、案内とポッ�
         }, count);
         await showApple(page);
         await expect(page.locator('#reviewProgressWrap')).toBeVisible();
-        await expect(page.locator('#reviewProgressLabel')).toHaveText(`復習キュー ${count}件`);
+        await expect(page.locator('#reviewProgressLabel')).toHaveText(`復習 ${count}語`);
         for (const width of [320, 390, 768, 769, 1280]) {
             await page.setViewportSize({ width, height: 900 });
             await settle(page);
@@ -269,7 +269,7 @@ test('初回カード案内：復習球の上余白を詰め、案内とポッ�
             const before = await layout();
             expect(before.queue.top).toBeGreaterThan(before.selector.bottom);
             expect(before.queue.bottom).toBeLessThan(before.cards.top);
-            if (width <= 768) expect(before.queue.top - 170, `${width}px below white boundary`).toBe(12);
+            if (width <= 768) expect(before.queue.top - 138, `${width}px below white boundary`).toBe(12);
             else expect(before.queue.top - before.selector.bottom).toBe(20);
             expect(await page.locator('#liveTutorialHint').evaluate(element => element.getBoundingClientRect().height)).toBe(0);
             await expect(page.locator('.card-tutorial-note')).toHaveCount(2);

@@ -99,7 +99,7 @@ for (const entry of ['index.html', 'vocab_clicker_game.html']) {
     await expect.poll(() => page.evaluate(() => gameState.currentWord.word)).toBe(shuffled[0]);
     await page.locator('#vocabCard').click();
     await expect.poll(() => page.evaluate(() => gameState.currentWord.word)).toBe(shuffled[1]);
-    expect(await queue(page)).toEqual(shuffled.slice(1));
+    expect(await queue(page)).toEqual(shuffled.slice(2));
     const remainingKeys = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).order, storageKey);
     await page.reload();
     await expect(page.locator('#vocabWord')).toHaveText('クリックしてスタート');
@@ -122,14 +122,14 @@ test('復習シャッフル：表示中の問題・期限・配点を変えず�
   expect(await page.evaluate(() => gameState.currentWord.word)).toBe(current);
   expect(await page.evaluate(() => JSON.stringify({ srs: gameState.srsData, score: gameState.reviewScore, count: gameState.globalQuestionCount }))).toBe(unchanged);
   const shuffled = await queue(page);
-  expect(shuffled[0]).toBe(current);
+  expect(shuffled).not.toContain(current);
   await page.locator('#vocabCard').click();
-  await expect.poll(() => page.evaluate(() => gameState.currentWord.word)).toBe(shuffled[1]);
+  await expect.poll(() => page.evaluate(() => gameState.currentWord.word)).toBe(shuffled[0]);
   await page.locator('#undoBtn').click();
   await expect.poll(() => page.evaluate(() => gameState.currentWord.word)).toBe(current);
   expect(await queue(page)).toEqual(shuffled);
   await page.reload();
-  expect(await queue(page)).toEqual(shuffled);
+  expect(await queue(page)).toEqual([current, ...shuffled]);
 });
 
 test('復習シャッフル：設定内の入口から保存し、保存失敗時は順番を保持する', async ({ page }) => {
@@ -180,9 +180,29 @@ test('復習シャッフル：キューを消化した後のUndoでも最後の�
   expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull();
   // The empty screen can hide the example area containing Undo; check its restore path directly.
   await page.evaluate(() => undoLastAction());
-  expect(await queue(page)).toEqual([shuffled.at(-1)]);
+  expect(await queue(page)).toEqual([]);
+  await expect(page.locator('#reviewQueuePreview')).toHaveText('これが最後の1語です');
   await expect(page.locator('#vocabWord .word-text-main')).toHaveText(shuffled.at(-1));
   await page.reload();
   await expect(page.locator('#vocabWord')).toHaveText('クリックしてスタート');
   expect(await queue(page)).toEqual([shuffled.at(-1)]);
+});
+
+test('復習シャッフル：出題中の学習キーだけを除き、同じ綴りの別品詞と残り件数を保つ', async ({ page }) => {
+  await prepare(page);
+  await page.evaluate(() => {
+    const dueWords = [
+      { word: 'light', pos: '名' },
+      { word: 'light', pos: '形' },
+      ...Array.from({ length: 11 }, (_, i) => ({ word: 'word' + i, pos: '名' }))
+    ];
+    const snapshot = { ...buildReviewQueueSnapshot(), dueWords };
+    gameState.currentWord = dueWords[0];
+    gameState.isReviewWord = true;
+    updateReviewProgressUI(snapshot);
+  });
+  await expect(page.locator('#reviewProgressLabel')).toHaveText('復習 13語');
+  await expect(page.locator('.review-queue-chip.is-head')).toHaveText('light');
+  expect(await queue(page)).toEqual(['light', ...Array.from({ length: 9 }, (_, i) => 'word' + i)]);
+  await expect(page.locator('.review-queue-more')).toHaveText('+2');
 });

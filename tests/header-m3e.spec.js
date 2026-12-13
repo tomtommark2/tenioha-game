@@ -26,6 +26,8 @@ test.beforeEach(async ({ page, baseURL }) => {
 test.afterEach(async ({ page }) => { expect(errors.get(page)).toEqual([]); });
 
 async function inspectLayout(page) {
+    // Moving the same score controls between the panel and header follows matchMedia.
+    await expect(page.locator('.learning-header .review-score-summary')).toHaveCount(page.viewportSize().width > 768 ? 1 : 0);
     return page.evaluate(() => {
         const rect = element => {
             const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
@@ -44,7 +46,7 @@ async function inspectLayout(page) {
             characterArea: rect(document.querySelector('.learning-header .rpg-inline')),
             illustration: rect(document.getElementById('wordIllustrationSlot')),
             panel: rect(document.querySelector('.learning-header .mode-buttons')),
-            score: rect(document.querySelector('.learning-header .review-score-summary')),
+            score: rect(document.querySelector('.review-score-summary')),
             scoreRows: [...document.querySelectorAll('.learning-header .review-score-summary-row')].map(element => ({
                 bounds: rect(element), texts: [...element.querySelectorAll('span:not(.review-rank-caret), strong')]
                     .map(text => text.tagName === 'STRONG' ? rect(text) : textRect(text))
@@ -70,7 +72,8 @@ function assertLayout(layout, width, illustrated = false) {
         (illustrated ? layout.illustration.right : layout.hero.right) - 1);
     if (width <= 768) {
         expect(layout.panel.width, `${width}px compact selector`).toBeLessThanOrEqual(264);
-        expect(layout.score.bottom, `${width}px score above panel`).toBeLessThanOrEqual(layout.panel.top + 1);
+        expect(layout.score.height, `${width}px scores are in the closed daily panel`).toBe(0);
+        expect(layout.scoreRows).toHaveLength(0);
     } else {
         expect(layout.score.left, `${width}px legacy score beside character`).toBeCloseTo(layout.characterArea.left + 94, 1);
         expect(layout.score.top, `${width}px legacy score height`).toBeCloseTo(layout.characterArea.top - 32, 1);
@@ -100,8 +103,8 @@ function assertLayout(layout, width, illustrated = false) {
         `${width}px score ${JSON.stringify(row.bounds)} / level ${JSON.stringify(layout.level)}`).toBe(false);
     }
     if (width <= 768) {
-        expect(layout.boundary - layout.panel.bottom, `${width}px purple gap below panel`).toBeCloseTo(2, 1);
-        if (illustrated) expect(layout.illustration.bottom).toBeLessThanOrEqual(layout.boundary + .5);
+        expect(layout.boundary - layout.panel.bottom, `${width}px purple gap below panel`).toBeCloseTo(5, 1);
+        if (illustrated) expect(layout.illustration.bottom).toBeLessThanOrEqual(layout.boundary - 2.5);
     }
     const first = layout.buttons[0].bounds;
     for (const button of layout.buttons) {
@@ -181,12 +184,14 @@ test('学習分類：クリック・Enter・Spaceで選択し、学習記録と�
         }
     }
     expect(await records()).toBe(before);
+    const mobile = page.viewportSize().width <= 768;
+    if (mobile) await page.locator('#dailyStudyButton').click();
     // Touch WebKit does not focus buttons on click; use the keyboard for the focus-return contract.
     await page.getByRole('button', { name: '復習ランキングを開く', exact: true }).press('Enter');
     await expect(page.locator('#leaderboardModal')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#leaderboardModal')).toBeHidden();
-    await expect(page.locator('#reviewRankButton')).toBeFocused();
+    await expect(page.locator(mobile ? '#dailyStudyButton' : '#reviewRankButton')).toBeFocused();
 });
 
 test('学習分類：選択中もカテゴリー色を保ち、ホバー背景を色分けする', async ({ page }, testInfo) => {
@@ -281,7 +286,7 @@ test('学習分類：復習ロックとイラスト常時表示でも分類の�
     await page.screenshot({ path: `screenshots/header-m3e-20261010/illustrated-320-${testInfo.project.name}.png` });
 });
 
-test('学習分類：紫と白の境目に足元を揃え、スコアを右側へまとめる', async ({ page }, testInfo) => {
+test('学習分類：紫帯の下に足元と分類の余白を残し、スコアを今日の学習へ移す', async ({ page }, testInfo) => {
     const feet = await page.evaluate(async () => {
         const hero = document.getElementById('heroCharacter');
         const sprite = new Image();
@@ -308,6 +313,7 @@ test('学習分類：紫と白の境目に足元を揃え、スコアを右側�
     });
     for (const width of [280, 320, 381, 390, 532, 768]) {
         await page.setViewportSize({ width, height: 844 });
+        await expect(page.locator('#dailyStudyModal .review-score-summary-row')).toHaveCount(3);
         for (const [index, state] of ['idle', 'attack', 'cheer'].entries()) {
             const layout = await page.evaluate(({ state, foot }) => {
                 const hero = document.getElementById('heroCharacter');
@@ -317,21 +323,12 @@ test('学習分類：紫と白の境目に足元を揃え、スコアを右側�
                 const boundary = document.querySelector('.app-shell').getBoundingClientRect().top
                     + parseFloat(getComputedStyle(document.querySelector('.app-shell'), '::after').top);
                 const panel = document.querySelector('.learning-header .mode-buttons').getBoundingClientRect();
-                const rows = [...document.querySelectorAll('.learning-header .review-score-summary-row')].map(element => {
-                    const { left, right, top, bottom } = element.getBoundingClientRect();
-                    return { left, right, top, bottom };
-                });
-                const level = document.getElementById('levelCurrentBtn').getBoundingClientRect();
-                return { feet: bounds.top + foot * bounds.height / 64, boundary, panelBottom: panel.bottom,
-                    panelLeft: panel.left, panelRight: panel.right, rows,
-                    overlapsLevel: rows.some(row => row.left < level.right && row.right > level.left && row.top < level.bottom && row.bottom > level.top) };
+                return { feet: bounds.top + foot * bounds.height / 64, boundary, panelBottom: panel.bottom };
             }, { state, foot: feet[index] });
-            expect(layout.feet, `${width}px ${state} feet`).toBeLessThanOrEqual(layout.boundary + .5);
-            expect(layout.feet).toBeGreaterThanOrEqual(layout.boundary - 3);
-            expect(layout.boundary - layout.panelBottom).toBeCloseTo(2, 1);
-            expect(layout.rows[0].left).toBeGreaterThan(layout.panelLeft + 20);
-            expect(layout.rows[2].right).toBeCloseTo(layout.panelRight, 0);
-            expect(layout.overlapsLevel).toBe(false);
+            expect(layout.feet, `${width}px ${state} feet`).toBeLessThanOrEqual(layout.boundary - 2.5);
+            expect(layout.feet).toBeGreaterThanOrEqual(layout.boundary - 6);
+            expect(layout.boundary - layout.panelBottom).toBeCloseTo(5, 1);
+            expect(layout.boundary).toBe(138);
         }
     }
     await page.evaluate(() => { document.getElementById('heroCharacter').className = 'pixel-art anim-idle'; });
@@ -380,7 +377,7 @@ test('学習分類：復習球と101語の案内を出しても境目・分類�
         await expect(page.locator('#reviewProgressLabel')).toContainText('101');
         expect(await positions()).toEqual(before);
         assertLayout(await inspectLayout(page), width);
-        await expect(page.locator('#reviewQueuePreview > *').first()).toBeVisible();
+        await expect(page.locator('#reviewQueuePreview .review-queue-chip').first()).toBeVisible({ visible: width > 700 });
         for (const selector of ['.learning-header .mode-btn', '#reviewModeInlineLabel', '#reviewQueueShuffleButton', '#vocabCard', '#meaningCard']) {
             for (const control of await page.locator(selector).all()) {
                 expect(await control.evaluate(element => {
@@ -393,10 +390,10 @@ test('学習分類：復習球と101語の案内を出しても境目・分類�
         await page.evaluate(() => setReviewRecommendationEnabled(false));
         expect(await positions()).toEqual(before);
     }
-    await page.locator('#reviewModeInlineLabel').click();
-    await expect(page.locator('#reviewModeInlineLabel')).toHaveText('新規＋復習');
-    await page.locator('#reviewModeInlineLabel').click();
-    await expect(page.locator('#reviewModeInlineLabel')).toHaveText('復習だけ');
+    await page.locator('#reviewModeInlineLabel').selectOption('random');
+    await expect(page.locator('#reviewModeInlineLabel')).toHaveValue('random');
+    await page.locator('#reviewModeInlineLabel').selectOption('on');
+    await expect(page.locator('#reviewModeInlineLabel')).toHaveValue('on');
     await expect(page.locator('#modeSelectionLock')).toBeVisible();
     await expect(page.locator('#unlearnedBtn')).toBeDisabled();
     await expect(page.locator('#reviewQueuePreview > *').first()).toBeVisible();

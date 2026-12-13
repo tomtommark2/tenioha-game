@@ -57,7 +57,9 @@ test('ランキング読込：小さい画面でも上位3人と自分の行を�
             ({ rank: i + 1, name, score: 100 - i, avatarId: 'hero', isMe: i === 2 }));
         window.fetchReviewLeaderboard = async () => ({ results, me: results[2] });
     });
+    await page.locator('#dailyStudyButton').click();
     await page.locator('#reviewRankButton').click();
+    await expect(page.locator('#dailyStudyModal')).toBeHidden();
     const dialog = page.getByRole('dialog', { name: '今週のランキング' });
     await expect(dialog.locator('.rank-num.top3')).toHaveText(['1', '2', '3']);
     const colors = await dialog.locator('.rank-num.top3').evaluateAll(items =>

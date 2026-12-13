@@ -12,6 +12,7 @@ function fixture(start = Date.parse('2026-10-26T03:00:00Z'), initial = {}, optio
     const work = { reads: 0, writes: 0 };
     const document = {
         hidden: false, body: { classList: { contains: name => classes.has(name) } },
+        querySelector: () => ({}),
         getElementById(id) {
             work.reads++;
             if (!options.dom) return null;
@@ -23,6 +24,7 @@ function fixture(start = Date.parse('2026-10-26T03:00:00Z'), initial = {}, optio
     };
     const ctx = vm.createContext({
         console, document, learningSessionStarted: true,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
         Date: class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } },
         localStorage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => {
             work.writes++;

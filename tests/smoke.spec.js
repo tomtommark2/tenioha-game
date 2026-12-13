@@ -1208,16 +1208,15 @@ test('復習キュー右上ラベルのタップで復習モードを切り替�
 
   const inlineLabel = page.locator('#reviewModeInlineLabel');
   await expect(page.locator('#reviewProgressWrap')).toBeVisible();
-  await expect(inlineLabel).toContainText('新規＋復習');
-  await inlineLabel.click();
-  await expect(inlineLabel).toContainText('復習だけ');
-  await inlineLabel.click();
-  await expect(inlineLabel).toContainText('新規だけ');
-  await inlineLabel.click();
-  await expect(inlineLabel).toContainText('新規＋復習');
+  await expect(inlineLabel).toHaveValue('random');
+  for (const mode of ['on', 'off', 'random']) {
+    await inlineLabel.selectOption(mode);
+    await expect(inlineLabel).toHaveValue(mode);
+    expect(await page.evaluate(() => gameState.reviewMode)).toBe(mode);
+  }
 });
 
-test('復習キューのランダムボタンは現在の問題を保って残り順を混ぜる', async ({ page }) => {
+test('復習キューのシャッフルボタンは現在の問題を保って残り順を混ぜる', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('vocabGame_skipWelcome', 'true');
     localStorage.setItem('vocabGame_disableAutoUpdate', 'true');
@@ -1273,8 +1272,9 @@ test('復習キューのランダムボタンは現在の問題を保って残�
   await expect(page.locator('#reviewShuffleStatus')).toContainText('次の復習以降をシャッフルして保存しました');
   await expect.poll(() => page.evaluate(() => window.gameState.currentWord.word)).toBe(currentWord);
   const reshuffledOrder = await page.locator('#reviewQueuePreview .review-queue-chip').allTextContents();
-  expect(reshuffledOrder[0]).toBe(currentWord);
-  expect(reshuffledOrder.slice(1)).not.toEqual(shuffledOrder.slice(1));
+  expect(reshuffledOrder).not.toContain(currentWord);
+  expect(reshuffledOrder).not.toEqual(shuffledOrder.slice(1));
+  expect([...reshuffledOrder].sort()).toEqual(shuffledOrder.slice(1).sort());
 });
 
 test('出題モードは小さい画面でも主要設定を読みやすく表示する', async ({ page }) => {
@@ -1964,8 +1964,8 @@ test('ホームに今日と週の復習スコア、キューに明日の予定�
   await expect(page.locator('#reviewScoreHeaderToday')).toHaveText('12pt');
   await expect(page.locator('#reviewScoreHeaderWeek')).toHaveText('12pt');
   await expect(page.locator('#reviewRankHeader')).toHaveText('--位');
-  await expect(page.locator('#reviewTomorrowForecast')).toHaveText('（明日1件）');
-  await expect(page.locator('#reviewProgressLabel')).toHaveText(/復習キュー \d+件/);
+  await expect(page.locator('#reviewTomorrowForecast')).toHaveText('明日 1語');
+  await expect(page.locator('#reviewProgressLabel')).toHaveText(/復習 \d+語/);
 
   const queueToCardsGap = await page.evaluate(() => {
     const queue = document.getElementById('reviewProgressWrap').getBoundingClientRect();

@@ -220,12 +220,43 @@ window.DailyStudy = (() => {
         else renderTime();
     }
 
+    // Keep one clock per data source and one live ranking link across breakpoints.
+    function setupMobileHeader() {
+        const mobile = window.matchMedia('(max-width: 768px)');
+        const clock = document.getElementById('dailyStudyClock');
+        const trial = document.getElementById('trialTimerDisplay');
+        const elapsed = document.getElementById('dailyStudyTimerValue');
+        const scores = document.querySelector('.learning-header .review-score-summary');
+        const trialHome = trial.parentElement;
+        const elapsedHome = elapsed.parentElement;
+        const scoresHome = scores.parentElement;
+        function arrange() {
+            if (mobile.matches) {
+                clock.append(trial, elapsed);
+                button.setAttribute('aria-describedby', clock.id);
+                panel.querySelector('.daily-study-metrics').after(scores);
+            } else {
+                trialHome.prepend(trial);
+                elapsedHome.append(elapsed);
+                scoresHome.prepend(scores);
+                button.removeAttribute('aria-describedby');
+            }
+            positionPanel();
+        }
+        if (mobile.matches) arrange();
+        mobile.addEventListener('change', arrange);
+        document.getElementById('reviewRankButton').addEventListener('click', () => {
+            if (mobile.matches) close();
+        });
+    }
+
     function init() {
         if (initialized) return;
         initialized = true;
         load();
         panel = document.getElementById('dailyStudyModal');
         button = document.getElementById('dailyStudyButton');
+        setupMobileHeader();
         button.addEventListener('click', open);
         document.getElementById('dailyStudyTimerDisplay').addEventListener('click', open);
         document.getElementById('dailyStudyClose').addEventListener('click', close);

@@ -86,7 +86,7 @@ test('復習案内：100個では非表示、101個でも強制切替せず分�
         } else {
             await expect(page.locator('#reviewRecommendation')).toBeVisible();
             await expect(page.locator('#reviewRecommendationText')).toHaveText('復習が溜まっています');
-            await expect(page.locator('#reviewProgressLabel')).toHaveText('復習キュー 101件');
+            await expect(page.locator('#reviewProgressLabel')).toHaveText('復習 101語');
             await expect(page.locator('#learnedBtn')).toBeEnabled();
         }
         expect((await seedDue(page, 100, mode)).savedMode).toBe(mode);
@@ -101,7 +101,7 @@ test('復習案内：設定で非表示にでき再読込でも維持し、保�
     const before = await records(page);
     await expect(page.locator('[data-review-mode-option="off"]')).toBeEnabled();
     await page.getByRole('switch', { name: '復習のおすすめを表示', exact: true }).uncheck();
-    await expect(page.locator('#reviewModeInlineLabel')).toHaveText('新規だけ');
+    await expect(page.locator('#reviewModeInlineLabel')).toHaveValue('off');
     await expect(page.locator('#learnedBtn')).toBeEnabled();
     await expect(page.locator('[data-review-mode-option="off"]')).toBeEnabled();
     expect(await records(page)).toBe(before);
@@ -128,21 +128,21 @@ test('復習案内：本人がボタンを押したときだけ復習専用へ�
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         const layout = await page.locator('#reviewRecommendation').evaluate(notice => {
             const hint = notice.getBoundingClientRect();
-            const header = notice.closest('.review-progress-header').getBoundingClientRect();
+            const header = notice.closest('#reviewProgressWrap').getBoundingClientRect();
             const action = notice.querySelector('.review-recommendation-action').getBoundingClientRect();
             const later = notice.querySelector('.review-recommendation-later').getBoundingClientRect();
             return { left: hint.left, right: hint.right, top: hint.top, bottom: hint.bottom,
                 width: hint.width, height: hint.height, anchorRight: header.right, anchorBottom: header.bottom,
                 actionStart: action.left, laterEnd: later.right, actionHeight: action.height, laterHeight: later.height };
         });
-        expect(layout.left).toBeGreaterThanOrEqual(16);
-        expect(layout.right).toBeLessThanOrEqual(width - 16);
+        expect(layout.left).toBeGreaterThanOrEqual(8);
+        expect(layout.right).toBeLessThanOrEqual(width - 8);
         expect(layout.top).toBeGreaterThanOrEqual(16);
         expect(layout.bottom).toBeLessThanOrEqual(884);
-        expect(layout.width).toBeLessThanOrEqual(240);
-        expect(layout.height).toBeLessThanOrEqual(60);
+        expect(layout.width).toBeLessThanOrEqual(334);
+        expect(layout.height).toBe(44);
         expect(layout.right).toBeCloseTo(layout.anchorRight, 0);
-        expect(layout.top - layout.anchorBottom).toBeCloseTo(3, 0);
+        expect(layout.bottom).toBeCloseTo(layout.anchorBottom, 0);
         expect(layout.laterEnd).toBeLessThanOrEqual(layout.actionStart);
         expect(layout.actionHeight).toBeGreaterThanOrEqual(44);
         expect(layout.laterHeight).toBeGreaterThanOrEqual(44);
@@ -245,7 +245,7 @@ test('復習案内：あとでなら学習を変えず、100以下の後に再�
     await seedDue(page, 101);
     await expect(page.locator('#reviewRecommendation')).toBeVisible();
     await page.getByRole('button', { name: 'あとで', exact: true }).click();
-    await page.locator('#reviewModeInlineLabel').click();
+    await page.locator('#reviewModeInlineLabel').selectOption('random');
     expect(await page.evaluate(() => gameState.reviewMode)).toBe('random');
 });
 
@@ -283,7 +283,7 @@ test('復習案内：外側のカード・メニュー・出題切替は一度�
     expect(await page.evaluate(() => gameState.globalQuestionCount)).toBeGreaterThan(beforeAnswers);
     await seedDue(page, 100);
     await seedDue(page, 101);
-    await page.locator('#reviewModeInlineLabel').click();
+    await page.locator('#reviewModeInlineLabel').selectOption('random');
     await expect(page.locator('#reviewRecommendation')).toBeHidden();
     expect(await page.evaluate(() => gameState.reviewMode)).toBe('random');
     await seedDue(page, 100);

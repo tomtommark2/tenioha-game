@@ -8,6 +8,17 @@ test.beforeEach(async ({ page, baseURL }) => {
     await page.route('**/*', route => new URL(route.request().url()).origin === origin
         ? route.continue() : route.abort());
     await page.addInitScript(() => {
+        // Avoid an interrupted WebKit preflight when these offline tests reload the page.
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+            const url = typeof input === 'string' ? input : input.url || String(input);
+            if (url === 'https://us-central1-tenioha-game.cloudfunctions.net/feedback') {
+                return Promise.resolve(new Response(JSON.stringify({ items: [], isAdmin: false }), {
+                    headers: { 'Content-Type': 'application/json' }
+                }));
+            }
+            return originalFetch(input, init);
+        };
         localStorage.setItem('vocabGame_skipWelcome', 'true');
         localStorage.setItem('vocabGame_skipLiveTutorial', 'true');
         localStorage.setItem('vocabGame_disableAutoUpdate', 'true');
@@ -108,34 +119,79 @@ test('今日の学習：回答と苦手克服を集計し、Undo・設定変更�
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vocabClickerSave')).dailyStudy)).toBeUndefined();
 });
 
-test('今日の学習：280〜1280pxで入口と2種類の時間が重ならず、吹き出しでカードを動かさない', async ({ page }, testInfo) => {
-    await expect(page.locator('#trialTimerDisplay')).toHaveCSS('color', 'rgb(255, 118, 117)');
+async function setPlan(page, paid) {
+    await page.evaluate(paid => {
+        localStorage.setItem('vocabGame_isUnlocked', String(paid));
+        localStorage.setItem('vocabGame_expiry', String(Date.now() + (paid ? 86400000 : -1)));
+        updateTrialTimer();
+    }, paid);
+}
+
+test('今日の学習：スマホの白いボタンは無料の残量と有料の学習時間を切り替える', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const button = page.locator('#dailyStudyButton');
+    await page.locator('#vocabCard').click();
+    await page.clock.fastForward(6000);
+    await expect(button).toHaveText('07:54', { useInnerText: true });
+    await expect(button.locator('#trialTimerDisplay')).toBeVisible();
+    await expect(page.locator('#dailyStudyTimerValue')).toBeHidden();
+    await button.locator('.daily-study-icon').click();
+    await expect(page.locator('#dailyStudyRemaining')).toHaveText('07:54');
+    await expect(page.locator('#dailyStudyElapsed')).toHaveText('00:06');
+    await expect(page.locator('#dailyStudyShowTimer')).toBeHidden();
+    await page.keyboard.press('Escape');
+    await setPlan(page, true);
+    await expect(button).toHaveText('00:06', { useInnerText: true });
+    await expect(page.locator('#trialTimerDisplay')).toBeHidden();
+    await button.locator('#dailyStudyTimerValue').click();
+    await expect(page.locator('#dailyStudyTrial')).toBeHidden();
+    await page.locator('#dailyStudyShowTimer').uncheck();
+    await page.keyboard.press('Escape');
+    await expect(button).toBeVisible();
+    await expect(button.locator('#dailyStudyTimerValue')).toBeHidden();
+    await setPlan(page, false);
+    await expect(button.locator('#trialTimerDisplay')).toBeVisible();
+    await expect(button.locator('#dailyStudyTimerValue')).toBeHidden();
+});
+
+test('今日の学習：280〜1280pxで上段が重ならず、吹き出しでカードを動かさない', async ({ page }, testInfo) => {
+    test.setTimeout(60000);
     expect(await page.locator('#trialTimerDisplay').evaluate(e => getComputedStyle(e, '::before').content)).toBe('none');
     const overlaps = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
     for (const width of [280, 300, 320, 360, 375, 380, 381, 389, 390, 768, 769, 1280]) {
         await page.setViewportSize({ width, height: 844 });
+        await expect(page.locator('#dailyStudyButton #trialTimerDisplay')).toHaveCount(width <= 768 ? 1 : 0);
         const layout = await page.evaluate(() => {
             const rect = id => document.getElementById(id).getBoundingClientRect().toJSON();
             return { button: rect('dailyStudyButton'), timer: rect('dailyStudyTimerDisplay'), level: rect('levelCurrentBtn'),
                 radii: ['dailyStudyButton', 'dailyStudyTimerDisplay'].map(id => parseFloat(getComputedStyle(document.getElementById(id)).borderTopLeftRadius)),
                 others: ['otherMenuBtn', 'levelCurrentBtn', 'speechSettingsBtn', 'announcementBtn', 'topActionMenuBtn',
-                    'modeButtonsShell', 'trialTimerDisplay'].map(rect),
+                    'modeButtonsShell', ...(innerWidth > 768 ? ['trialTimerDisplay'] : [])].map(rect),
                 scores: [...document.querySelectorAll('.review-score-summary-row')].map(row => row.getBoundingClientRect().toJSON()), card: rect('vocabCard') };
         });
-        expect(layout.radii[0], `button corners ${width}`).toBeLessThanOrEqual(4);
-        expect(layout.radii[1], `timer corners ${width}`).toBeLessThanOrEqual(4);
         if (width > 768) {
+            await expect(page.locator('#trialTimerDisplay')).toHaveCSS('color', 'rgb(255, 118, 117)');
+            expect(layout.radii).toEqual([4, 4]);
             expect(layout.timer.left - layout.level.right, `timer beside wordbook ${width}`).toBeCloseTo(8, 0);
             expect(layout.timer.top, `timer top aligned with wordbook ${width}`).toBe(layout.level.top);
             expect(layout.timer.height, `timer height matches wordbook ${width}`).toBe(layout.level.height);
             expect(layout.button.left - layout.timer.right, `today beside timer ${width}`).toBeCloseTo(8, 0);
             expect(layout.button.top, `today in top row ${width}`).toBe(layout.level.top);
             expect(layout.button.height, `today height matches wordbook ${width}`).toBe(layout.level.height);
+        } else {
+            expect(layout.radii[0]).toBe(10);
+            expect(layout.button.top).toBe(layout.level.top);
+            expect(layout.timer.width).toBe(0);
+            await expect(page.locator('#dailyStudyButton')).toHaveCSS('border-color', 'rgb(255, 255, 255)');
+            await expect(page.locator('#topActionMenuBtn')).toBeVisible();
+            await expect(page.locator('#dailyStudyButton #trialTimerDisplay')).toBeVisible();
+            await expect(page.locator('#dailyStudyTimerValue')).toBeHidden();
         }
         for (const other of [...layout.others, layout.timer]) expect(overlaps(layout.button, other), `button ${width}`).toBe(false);
         for (const other of layout.others) expect(overlaps(layout.timer, other), `timer ${width}`).toBe(false);
         for (const score of layout.scores) expect(overlaps(layout.timer, score), `timer / score ${width}: ${JSON.stringify({ timer: layout.timer, score })}`).toBe(false);
         await page.locator('#dailyStudyButton').click();
+        await expect(page.locator('#dailyStudyModal .review-score-summary-row')).toHaveCount(width > 768 ? 0 : 3);
         const popup = await page.locator('.daily-study-panel').boundingBox();
         expect(popup.x).toBeGreaterThanOrEqual(0);
         expect(popup.x + popup.width).toBeLessThanOrEqual(width);
@@ -150,13 +206,14 @@ test('今日の学習：280〜1280pxで入口と2種類の時間が重ならず�
     await page.locator('#dailyStudyButton').click();
     const landscape = await page.locator('.daily-study-panel').boundingBox();
     expect(landscape.y + landscape.height).toBeLessThanOrEqual(320);
-    await page.locator('#dailyStudyShowTimer').uncheck();
+    await expect(page.locator('#dailyStudyTrial')).toBeVisible();
     await page.locator('#dailyStudyClose').click();
     await expect(page.locator('#dailyStudyModal')).toBeHidden();
 });
 
 for (const showTimer of [true, false]) {
 test(`今日の学習：単語帳メニューを今日と時計の上に表示し、選択を妨げない（時計${showTimer ? 'あり' : 'なし'}）`, async ({ page }, testInfo) => {
+        await setPlan(page, true);
         await page.locator('#dailyStudyButton').click();
         await page.locator('#dailyStudyShowTimer').setChecked(showTimer);
         await page.locator('#dailyStudyClose').click();
@@ -208,6 +265,7 @@ test(`今日の学習：単語帳メニューを今日と時計の上に表示�
 }
 
 test('今日の学習：表示設定を保持し、閉じる・背景・Escape・戻るで入口へ復帰する', async ({ page }) => {
+    await setPlan(page, true);
     await page.locator('#dailyStudyButton').click();
     await expect(page.locator('#dailyStudyClose')).toBeFocused();
     await page.locator('#dailyStudyShowTimer').uncheck();
@@ -216,6 +274,7 @@ test('今日の学習：表示設定を保持し、閉じる・背景・Escape�
     await expect(page.locator('#dailyStudyTimerDisplay')).toBeHidden();
     await page.reload();
     await expect(page.locator('#dailyStudyTimerDisplay')).toBeHidden();
+    await expect(page.locator('#dailyStudyTimerValue')).toBeHidden();
     await page.locator('#dailyStudyButton').click();
     await page.keyboard.press('Escape');
     await expect(page.locator('#dailyStudyModal')).toBeHidden();
